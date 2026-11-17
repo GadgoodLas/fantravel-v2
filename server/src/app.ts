@@ -3,6 +3,7 @@ import { toNodeHandler } from 'better-auth/node';
 import { sql } from 'drizzle-orm';
 import { auth } from './auth';
 import { db } from './db/client';
+import { isEmailConfigured } from './services/email';
 import { clubsRouter } from './routes/clubs';
 import { meRouter } from './routes/me';
 
@@ -18,6 +19,11 @@ export function createApp() {
   app.get('/api/health', async (_req, res) => {
     await db.execute(sql`select 1`);
     res.json({ ok: true });
+  });
+
+  // Moyens de connexion disponibles, pour que l'app n'affiche que ceux qui marchent.
+  app.get('/api/config', (_req, res) => {
+    res.json({ auth: { google: true, magicLink: isEmailConfigured() } });
   });
 
   app.use('/api/clubs', clubsRouter);

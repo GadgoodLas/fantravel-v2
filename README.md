@@ -27,7 +27,7 @@ npm test                      # tests des parcours critiques
 
 Ces commandes sont écrites pour Git Bash. Sous PowerShell, remplace `cp` par `copy`. Docker Desktop doit être **ouvert** avant `npm run db:up`.
 
-**Étape 2 terminée quand :** tu te connectes avec ton vrai compte Google, ton nom s'affiche en haut,
+**Étape 2 terminée quand :** tu te connectes avec ton vrai compte Google ou par lien magique, ton nom s'affiche en haut,
 et il n'existe aucune autre façon de se connecter (`npm test` le vérifie).
 
 **Étape 1 (faite) :** `npm run dev` lance l'app et le serveur, la recherche trouve de vrais clubs
@@ -38,7 +38,8 @@ et l'app affiche leur prochain match.
 ```
 server/
   src/
-    auth.ts           connexion Better Auth (Google)
+    auth.ts           connexion Better Auth (Google + lien magique)
+    services/email.ts envoi d'emails (Resend)
     app.ts            app Express (routes, sans listen)
     db/schema.ts      schéma Postgres de la V1 (Drizzle)
     db/client.ts      connexion à la base
@@ -57,5 +58,5 @@ src/                  app React (écran provisoire : recherche, prochain match, 
 - Une seule base, aucune donnée fictive côté serveur.
 - Seul le serveur appelle l'API foot ; l'app ne lit que notre API.
 - Un test automatisé par parcours critique (`npm test`).
-- Connexion : Google uniquement pour l'instant ; jamais de mot de passe ni de connexion simulée.
+- Connexion : Google ou lien magique par email ; jamais de mot de passe ni de connexion simulée.
 - Source foot : Highlightly (API-Football écartée : son plan gratuit s'arrête à la saison 2024).

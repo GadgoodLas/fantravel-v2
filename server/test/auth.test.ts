@@ -43,6 +43,20 @@ describe('connexion', () => {
     expect(res.status).toBe(403);
   });
 
+  it('refuse un lien magique qui renverrait vers un site inconnu', async () => {
+    const res = await request(app)
+      .post('/api/auth/sign-in/magic-link')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'quelquun@gmail.com', callbackURL: 'https://site-pirate.example/' });
+    expect(res.status).toBe(403);
+  });
+
+  it("annonce les moyens de connexion disponibles", async () => {
+    const res = await request(app).get('/api/config');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ auth: { google: true, magicLink: true } });
+  });
+
   it("n'accepte que des adresses de retour vers l'app", () => {
     expect(isSafeRedirect(undefined)).toBe(true);
     expect(isSafeRedirect('/club/123')).toBe(true);

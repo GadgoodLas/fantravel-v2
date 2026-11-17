@@ -1,9 +1,9 @@
 // Écran provisoire (étapes 1 et 2) : recherche de club, prochain match, connexion.
 // Il sera remplacé à l'étape 3 par l'onboarding et les 3 onglets.
 // La lecture reste libre ; la connexion ne sera exigée que pour agir (poster, écrire…).
-import { useEffect, useState } from 'react';
-import { api, type ClubSummary, type NextMatch } from './api';
-import { authClient, signInWithGoogle } from './authClient';
+import { useEffect, useState, type FormEvent } from 'react';
+import { api, type AppConfig, type ClubSummary, type NextMatch } from './api';
+import { authClient, sendMagicLink, signInWithGoogle } from './authClient';
 
 export function App() {
   const [query, setQuery] = useState('');
@@ -85,22 +85,18 @@ export function App() {
 
 function AuthBar() {
   const { data, isPending } = authClient.useSession();
-  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
 
   if (isPending) return null;
 
   if (!data) {
     return (
-      <button
-        className="google-button"
-        disabled={busy}
-        onClick={() => {
-          setBusy(true);
-          signInWithGoogle().finally(() => setBusy(false));
-        }}
-      >
-        Se connecter avec Google
-      </button>
+      <>
+        <button className="google-button" onClick={() => setOpen((v) => !v)}>
+          Se connecter
+        </button>
+        {open && <LoginPanel onClose={() => setOpen(false)} />}
+      </>
     );
   }
 
@@ -108,10 +104,76 @@ function AuthBar() {
   return (
     <div className="user-chip">
       {user.image && <img src={user.image} alt="" referrerPolicy="no-referrer" />}
-      <span>{user.name}</span>
+      <span>{user.name || user.email}</span>
       <button className="link" onClick={() => authClient.signOut()}>
         Déconnexion
       </button>
+    </div>
+  );
+}
+
+function LoginPanel({ onClose }: { onClose: () => void }) {
+  const [config, setConfig] = useState<AppConfig | null>(null);
+  const [email, setEmail] = useState('');
+  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.config().then(setConfig).catch(() => setConfig({ auth: { google: true, magicLink: false } }));
+  }, []);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setState('sending');
+    setMessage(null);
+    const { error } = await sendMagicLink(email.trim());
+    if (error) {
+      setState('error');
+      setMessage("L'email n'a pas pu partir. Vérifie l'adresse et réessaie.");
+    } else {
+      setState('sent');
+    }
+  }
+
+  return (
+    <div className="login-panel" role="dialog" aria-label="Connexion">
+      <button className="link close" onClick={onClose} aria-label="Fermer">
+        ✕
+      </button>
+      <p className="muted">Lire est libre. Un compte sert à poster, réagir et écrire dans le salon du match.</p>
+
+      <button className="google-button wide" onClick={() => signInWithGoogle()}>
+        Continuer avec Google
+      </button>
+
+      {config?.auth.magicLink && (
+        <>
+          <p className="separator">ou</p>
+          {state === 'sent' ? (
+            <p>
+              Lien envoyé à <strong>{email}</strong>. Ouvre-le sur cet appareil dans les 10 minutes.
+            </p>
+          ) : (
+            <form onSubmit={onSubmit}>
+              <label htmlFor="email">Recevoir un lien par email</label>
+              <input
+                id="email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                required
+                placeholder="ton@email.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+              <button className="primary-button wide" type="submit" disabled={state === 'sending'}>
+                {state === 'sending' ? 'Envoi…' : 'Envoyer le lien'}
+              </button>
+            </form>
+          )}
+          {message && <p className="error">{message}</p>}
+        </>
+      )}
     </div>
   );
 }

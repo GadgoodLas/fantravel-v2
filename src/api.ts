@@ -35,7 +35,12 @@ async function getJson<T>(url: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+export interface AppConfig {
+  auth: { google: boolean; magicLink: boolean };
+}
+
 export const api = {
+  config: () => getJson<AppConfig>('/api/config'),
   searchClubs: (q: string) => getJson<ClubSummary[]>(`/api/clubs?q=${encodeURIComponent(q)}`),
   nextMatch: (clubId: string) => getJson<NextMatch>(`/api/clubs/${clubId}/next-match`),
 };

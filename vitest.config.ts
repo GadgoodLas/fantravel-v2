@@ -12,6 +12,8 @@ export default defineConfig({
       GOOGLE_CLIENT_SECRET: 'test-client-secret',
       BETTER_AUTH_URL: 'http://localhost:3001',
       APP_URL: 'http://localhost:5173',
+      // Clé factice : le lien magique est activé, mais aucun test n'envoie réellement d'email.
+      RESEND_API_KEY: 're_test_factice',
       DATABASE_URL: process.env.DATABASE_URL ?? 'postgres://test:test@localhost:5432/test',
     },
   },

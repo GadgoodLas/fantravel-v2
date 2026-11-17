@@ -134,3 +134,63 @@ input[type='search'] {
   height: 32px;
   border-radius: 50%;
 }
+
+.top-bar {
+  position: relative;
+}
+
+.login-panel {
+  position: absolute;
+  top: 56px;
+  right: 0;
+  z-index: 10;
+  width: min(340px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 16px;
+  background: white;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.15);
+}
+
+.login-panel .close {
+  position: absolute;
+  top: 4px;
+  right: 10px;
+}
+
+.login-panel form {
+  display: grid;
+  gap: 8px;
+}
+
+.login-panel input[type='email'] {
+  font-size: 16px;
+  padding: 12px;
+  border: 1px solid #c8d0ca;
+  border-radius: 10px;
+}
+
+.wide {
+  width: 100%;
+}
+
+.primary-button {
+  min-height: 44px;
+  border: none;
+  border-radius: 22px;
+  background: #1a7f4b;
+  color: white;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primary-button:disabled {
+  opacity: 0.6;
+}
+
+.separator {
+  text-align: center;
+  color: #5c6b61;
+  margin: 12px 0;
+}

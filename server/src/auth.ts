@@ -1,12 +1,13 @@
-// Connexion FanTravel : Better Auth, Google uniquement à ce stade.
-// Le lien magique par email s'ajoutera ici quand la clé Resend sera prête.
+// Connexion FanTravel : Better Auth avec Google et lien magique par email (Resend).
 // Aucune connexion par mot de passe, aucune connexion « simulée ».
 import 'dotenv/config';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { magicLink } from 'better-auth/plugins';
 import { db } from './db/client';
 import { account, session, user, verification } from './db/schema';
+import { isEmailConfigured, magicLinkEmail, sendEmail } from './services/email';
 
 function required(name: string): string {
   const value = process.env[name];
@@ -71,6 +72,17 @@ export const auth = betterAuth({
       locale: { type: 'string', required: false, defaultValue: 'fr', input: true },
     },
   },
+  // Lien magique : actif seulement si RESEND_API_KEY est renseignée.
+  plugins: isEmailConfigured()
+    ? [
+        magicLink({
+          expiresIn: 60 * 10, // 10 minutes
+          sendMagicLink: async ({ email, url }) => {
+            await sendEmail({ to: email, ...magicLinkEmail(url) });
+          },
+        }),
+      ]
+    : [],
   session: {
     expiresIn: 60 * 60 * 24 * 30, // 30 jours : on reste connecté entre deux matchs
     updateAge: 60 * 60 * 24, // prolongée au plus une fois par jour
