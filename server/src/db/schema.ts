@@ -1,0 +1,210 @@
+// Schéma de la V1 FanTravel (voir le plan V1, section « Schéma de données »).
+// Une seule base Postgres ; aucune donnée fictive : clubs, stades et matchs
+// arrivent par le script d'import (server/scripts/import.ts).
+import {
+  pgTable,
+  pgEnum,
+  text,
+  integer,
+  bigint,
+  boolean,
+  timestamp,
+  doublePrecision,
+  uuid,
+  primaryKey,
+  index,
+} from 'drizzle-orm/pg-core';
+
+// ---------- Énumérations ----------
+
+export const regionEnum = pgEnum('region', ['europe', 'africa', 'south_america']);
+export const memberRoleEnum = pgEnum('member_role', ['fan', 'moderator']);
+export const verificationMethodEnum = pgEnum('verification_method', ['proof', 'sponsor', 'partner']);
+export const verificationStatusEnum = pgEnum('verification_status', ['pending', 'approved', 'rejected']);
+export const attendanceStatusEnum = pgEnum('attendance_status', ['going', 'at_stadium']);
+
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+
+// ---------- Utilisateurs ----------
+// Table compatible avec Better Auth (branché à l'étape 2). Les tables session,
+// account et verification de Better Auth seront ajoutées à cette étape.
+
+export const user = pgTable('user', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  email: text('email').notNull().unique(),
+  emailVerified: boolean('email_verified').notNull().default(false),
+  image: text('image'),
+  homeCity: text('home_city'),
+  locale: text('locale').notNull().default('fr'),
+  createdAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ---------- Référentiel foot (rempli par l'import) ----------
+// externalId = identifiant Highlightly (source retenue pour la V1).
+
+export const competition = pgTable('competition', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  externalId: bigint('external_id', { mode: 'number' }).notNull().unique(),
+  name: text('name').notNull(),
+  logoUrl: text('logo_url'),
+  region: regionEnum('region').notNull(),
+  season: integer('season').notNull(),
+});
+
+export const stadium = pgTable('stadium', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  externalId: bigint('external_id', { mode: 'number' }).unique(),
+  name: text('name').notNull(),
+  city: text('city'),
+  address: text('address'),
+  lat: doublePrecision('lat'),
+  lng: doublePrecision('lng'),
+  // Infos de déplacement, saisies à la main (étape 6)
+  awayGate: text('away_gate'),
+  gatesOpenMinutes: integer('gates_open_minutes'),
+  bannedItems: text('banned_items'),
+  notes: text('notes'),
+});
+
+export const club = pgTable(
+  'club',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    externalId: bigint('external_id', { mode: 'number' }).notNull().unique(),
+    name: text('name').notNull(),
+    shortName: text('short_name'),
+    logoUrl: text('logo_url'),
+    country: text('country'),
+    stadiumId: uuid('stadium_id').references(() => stadium.id),
+  },
+  (t) => [index('club_name_idx').on(t.name)],
+);
+
+export const match = pgTable(
+  'match',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    externalId: bigint('external_id', { mode: 'number' }).notNull().unique(),
+    competitionId: uuid('competition_id').notNull().references(() => competition.id),
+    homeClubId: uuid('home_club_id').notNull().references(() => club.id),
+    awayClubId: uuid('away_club_id').notNull().references(() => club.id),
+    stadiumId: uuid('stadium_id').references(() => stadium.id),
+    kickoffAt: timestamp('kickoff_at', { withTimezone: true }).notNull(),
+    // Statut court de la source (NS, 1H, HT, 2H, FT, PST…)
+    status: text('status').notNull(),
+    round: text('round'),
+    homeScore: integer('home_score'),
+    awayScore: integer('away_score'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('match_home_kickoff_idx').on(t.homeClubId, t.kickoffAt),
+    index('match_away_kickoff_idx').on(t.awayClubId, t.kickoffAt),
+  ],
+);
+
+// ---------- Appartenance au club et vérification ----------
+
+export const clubMember = pgTable(
+  'club_member',
+  {
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    clubId: uuid('club_id').notNull().references(() => club.id),
+    // Règle métier : 'moderator' seulement si verifiedUntil est dans le futur.
+    role: memberRoleEnum('role').notNull().default('fan'),
+    joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
+    verifiedUntil: timestamp('verified_until', { withTimezone: true }),
+    verificationMethod: verificationMethodEnum('verification_method'),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.clubId] })],
+);
+
+export const verificationRequest = pgTable('verification_request', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  clubId: uuid('club_id').notNull().references(() => club.id),
+  method: verificationMethodEnum('method').notNull(),
+  // Justificatif supprimé dès la décision : proofUrl est alors remis à null.
+  proofUrl: text('proof_url'),
+  status: verificationStatusEnum('status').notNull().default('pending'),
+  reviewedBy: text('reviewed_by').references(() => user.id),
+  reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+// ---------- Jour de match ----------
+
+export const attendance = pgTable(
+  'attendance',
+  {
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    matchId: uuid('match_id').notNull().references(() => match.id),
+    status: attendanceStatusEnum('status').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.matchId] })],
+);
+
+export const meetup = pgTable('meetup', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  matchId: uuid('match_id').notNull().references(() => match.id),
+  clubId: uuid('club_id').notNull().references(() => club.id),
+  // Proposé uniquement par un modérateur du club
+  createdBy: text('created_by').notNull().references(() => user.id),
+  placeName: text('place_name').notNull(),
+  lat: doublePrecision('lat'),
+  lng: doublePrecision('lng'),
+  meetAt: timestamp('meet_at', { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});
+
+export const meetupVote = pgTable(
+  'meetup_vote',
+  {
+    meetupId: uuid('meetup_id').notNull().references(() => meetup.id, { onDelete: 'cascade' }),
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.meetupId, t.userId] })],
+);
+
+// ---------- Social ----------
+
+export const post = pgTable(
+  'post',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    clubId: uuid('club_id').notNull().references(() => club.id),
+    authorId: text('author_id').notNull().references(() => user.id),
+    body: text('body').notNull(),
+    imageUrl: text('image_url'),
+    createdAt: createdAt(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (t) => [index('post_club_created_idx').on(t.clubId, t.createdAt)],
+);
+
+// Salon du match : un par couple (match, club) ; les supporters adverses sont séparés.
+export const message = pgTable(
+  'message',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    matchId: uuid('match_id').notNull().references(() => match.id),
+    clubId: uuid('club_id').notNull().references(() => club.id),
+    authorId: text('author_id').notNull().references(() => user.id),
+    body: text('body').notNull(),
+    createdAt: createdAt(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (t) => [index('message_room_created_idx').on(t.matchId, t.clubId, t.createdAt)],
+);
+
+export const pushSubscription = pgTable('push_subscription', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  endpoint: text('endpoint').notNull().unique(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  createdAt: createdAt(),
+});
