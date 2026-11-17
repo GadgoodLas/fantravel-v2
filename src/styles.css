@@ -99,3 +99,38 @@ input[type='search'] {
 .error {
   color: #b42318;
 }
+
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.google-button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid #c8d0ca;
+  border-radius: 22px;
+  background: white;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.google-button:disabled {
+  opacity: 0.6;
+}
+
+.user-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+
+.user-chip img {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}

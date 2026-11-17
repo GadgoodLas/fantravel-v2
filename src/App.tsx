@@ -1,7 +1,9 @@
-// Écran de l'étape 1 : prouver que la chaîne base → API → app fonctionne.
+// Écran provisoire (étapes 1 et 2) : recherche de club, prochain match, connexion.
 // Il sera remplacé à l'étape 3 par l'onboarding et les 3 onglets.
+// La lecture reste libre ; la connexion ne sera exigée que pour agir (poster, écrire…).
 import { useEffect, useState } from 'react';
 import { api, type ClubSummary, type NextMatch } from './api';
+import { authClient, signInWithGoogle } from './authClient';
 
 export function App() {
   const [query, setQuery] = useState('');
@@ -35,7 +37,10 @@ export function App() {
 
   return (
     <main className="app">
-      <h1>FanTravel</h1>
+      <header className="top-bar">
+        <h1>FanTravel</h1>
+        <AuthBar />
+      </header>
 
       {selected ? (
         <section>
@@ -75,6 +80,39 @@ export function App() {
 
       {error && <p className="error">{error}</p>}
     </main>
+  );
+}
+
+function AuthBar() {
+  const { data, isPending } = authClient.useSession();
+  const [busy, setBusy] = useState(false);
+
+  if (isPending) return null;
+
+  if (!data) {
+    return (
+      <button
+        className="google-button"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          signInWithGoogle().finally(() => setBusy(false));
+        }}
+      >
+        Se connecter avec Google
+      </button>
+    );
+  }
+
+  const { user } = data;
+  return (
+    <div className="user-chip">
+      {user.image && <img src={user.image} alt="" referrerPolicy="no-referrer" />}
+      <span>{user.name}</span>
+      <button className="link" onClick={() => authClient.signOut()}>
+        Déconnexion
+      </button>
+    </div>
   );
 }
 

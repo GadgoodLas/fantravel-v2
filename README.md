@@ -1,29 +1,36 @@
 # FanTravel v2
 
 Réseau social des supporters d'un même club, pensé pour le jour de match et les déplacements.
-Reconstruction pas à pas : voir le plan V1 (8 étapes). Ce dépôt en est à l'**étape 1 — Socle**.
+Reconstruction pas à pas : voir le plan V1 (8 étapes). Ce dépôt en est à l'**étape 2 — Connexion**.
 
 ## Prérequis
 
 - Node.js 22 (voir `.node-version`)
 - Docker Desktop (pour Postgres en local)
 - Une clé gratuite Highlightly : <https://highlightly.net> (plan BASIC, 100 requêtes/jour)
+- Un identifiant OAuth Google (type « Application Web », URI de redirection
+  `http://localhost:3001/api/auth/callback/google`)
 
 ## Démarrer
 
 ```bash
 npm install
-cp .env.example .env          # puis colle ta clé HIGHLIGHTLY_API_KEY
+cp .env.example .env          # puis complète les clés (Highlightly, Google)
+echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)" >> .env
 npm run db:up                 # Postgres dans Docker
 npm run db:generate           # crée la migration à partir du schéma
 npm run db:migrate            # applique la migration
 npm run import                # importe les 7 coupes continentales (≈ 25 requêtes)
 npm run dev                   # API sur :3001, app sur http://localhost:5173
+npm test                      # tests des parcours critiques
 ```
 
 Ces commandes sont écrites pour Git Bash. Sous PowerShell, remplace `cp` par `copy`. Docker Desktop doit être **ouvert** avant `npm run db:up`.
 
-**Étape 1 terminée quand :** `npm run dev` lance l'app et le serveur, la recherche trouve de vrais clubs
+**Étape 2 terminée quand :** tu te connectes avec ton vrai compte Google, ton nom s'affiche en haut,
+et il n'existe aucune autre façon de se connecter (`npm test` le vérifie).
+
+**Étape 1 (faite) :** `npm run dev` lance l'app et le serveur, la recherche trouve de vrais clubs
 et l'app affiche leur prochain match.
 
 ## Organisation
@@ -31,19 +38,24 @@ et l'app affiche leur prochain match.
 ```
 server/
   src/
+    auth.ts           connexion Better Auth (Google)
+    app.ts            app Express (routes, sans listen)
     db/schema.ts      schéma Postgres de la V1 (Drizzle)
     db/client.ts      connexion à la base
     routes/clubs.ts   GET /api/clubs, GET /api/clubs/:id/next-match
-    index.ts          serveur Express + Socket.io
+    routes/me.ts      GET /api/me (connexion requise)
+    index.ts          serveur HTTP + Socket.io
+  test/               tests des parcours critiques (vitest + supertest)
   scripts/import.ts   import Highlightly → Postgres
   scripts/probe-highlightly.ts  test de couverture de la source
   drizzle/            migrations générées (à versionner)
-src/                  app React (écran provisoire de l'étape 1)
+src/                  app React (écran provisoire : recherche, prochain match, connexion)
 ```
 
 ## Règles du projet
 
 - Une seule base, aucune donnée fictive côté serveur.
 - Seul le serveur appelle l'API foot ; l'app ne lit que notre API.
-- Un test automatisé par parcours critique, ajouté à partir de l'étape 2.
+- Un test automatisé par parcours critique (`npm test`).
+- Connexion : Google uniquement pour l'instant ; jamais de mot de passe ni de connexion simulée.
 - Source foot : Highlightly (API-Football écartée : son plan gratuit s'arrête à la saison 2024).

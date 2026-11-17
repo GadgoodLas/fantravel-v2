@@ -1,0 +1,33 @@
+import express, { type NextFunction, type Request, type Response } from 'express';
+import { toNodeHandler } from 'better-auth/node';
+import { sql } from 'drizzle-orm';
+import { auth } from './auth';
+import { db } from './db/client';
+import { clubsRouter } from './routes/clubs';
+import { meRouter } from './routes/me';
+
+// L'app Express sans `listen`, pour pouvoir la tester avec supertest.
+export function createApp() {
+  const app = express();
+
+  // Better Auth doit passer AVANT express.json() : il lit le corps des requêtes lui-même.
+  app.all('/api/auth/{*any}', toNodeHandler(auth));
+
+  app.use(express.json());
+
+  app.get('/api/health', async (_req, res) => {
+    await db.execute(sql`select 1`);
+    res.json({ ok: true });
+  });
+
+  app.use('/api/clubs', clubsRouter);
+  app.use('/api/me', meRouter);
+
+  // Erreurs : un message lisible côté app, le détail dans la console serveur.
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    console.error(err);
+    res.status(500).json({ error: 'Erreur serveur.' });
+  });
+
+  return app;
+}

@@ -18,9 +18,11 @@
     "import": "tsx server/scripts/import.ts",
     "probe:highlightly": "tsx server/scripts/probe-highlightly.ts",
     "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit && vite build"
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run"
   },
   "dependencies": {
+    "better-auth": "^1.7.14",
     "dotenv": "^16.4.5",
     "drizzle-orm": "^0.44.0",
     "express": "^5.3.0",
@@ -36,11 +38,14 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^18.3.31",
     "@types/react-dom": "^18.3.7",
+    "@types/supertest": "^7.2.1",
     "@vitejs/plugin-react": "^6.1.0",
     "concurrently": "^9.1.0",
     "drizzle-kit": "^0.31.0",
+    "supertest": "^7.3.1",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
-    "vite": "^8.3.5"
+    "vite": "^8.3.5",
+    "vitest": "^5.0.5"
   }
 }
