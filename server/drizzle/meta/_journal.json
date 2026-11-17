@@ -15,6 +15,13 @@
       "when": 1794921162903,
       "tag": "0001_handy_pixie",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794923514000,
+      "tag": "0002_wide_selene",
+      "breakpoints": true
     }
   ]
 }
