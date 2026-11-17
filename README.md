@@ -1,7 +1,7 @@
 # FanTravel v2
 
 Réseau social des supporters d'un même club, pensé pour le jour de match et les déplacements.
-Reconstruction pas à pas : voir le plan V1 (8 étapes). Ce dépôt en est à l'**étape 2 — Connexion**.
+Reconstruction pas à pas : voir le plan V1 (8 étapes). Ce dépôt en est à l'**étape 3 — Onboarding et onglets**.
 
 ## Prérequis
 
@@ -27,7 +27,10 @@ npm test                      # tests des parcours critiques
 
 Ces commandes sont écrites pour Git Bash. Sous PowerShell, remplace `cp` par `copy`. Docker Desktop doit être **ouvert** avant `npm run db:up`.
 
-**Étape 2 terminée quand :** tu te connectes avec ton vrai compte Google ou par lien magique, ton nom s'affiche en haut,
+**Étape 3 terminée quand :** un nouvel utilisateur choisit son club, se connecte (ou passe), règle les
+notifications et arrive sur « Mon club » en moins d'une minute, en français ou en anglais.
+
+**Étape 2 (faite) :** tu te connectes avec ton vrai compte Google ou par lien magique, ton nom s'affiche en haut,
 et il n'existe aucune autre façon de se connecter (`npm test` le vérifie).
 
 **Étape 1 (faite) :** `npm run dev` lance l'app et le serveur, la recherche trouve de vrais clubs
@@ -44,13 +47,17 @@ server/
     db/schema.ts      schéma Postgres de la V1 (Drizzle)
     db/client.ts      connexion à la base
     routes/clubs.ts   GET /api/clubs, GET /api/clubs/:id/next-match
-    routes/me.ts      GET /api/me (connexion requise)
+    routes/me.ts      /api/me : profil, langue, adhésion au club (connexion requise)
     index.ts          serveur HTTP + Socket.io
   test/               tests des parcours critiques (vitest + supertest)
   scripts/import.ts   import Highlightly → Postgres
   scripts/probe-highlightly.ts  test de couverture de la source
   drizzle/            migrations générées (à versionner)
-src/                  app React (écran provisoire : recherche, prochain match, connexion)
+src/
+  App.tsx             onboarding puis onglets ; synchronise le club local avec le compte
+  i18n.tsx            textes FR / EN
+  components/         Onboarding, ClubPicker, LoginOptions, MainTabs, MatchCard, ProfileSheet
+public/icon.svg       icône FanTravel (reprise de la V1)
 ```
 
 ## Règles du projet

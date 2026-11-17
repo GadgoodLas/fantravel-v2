@@ -1,0 +1,113 @@
+// Panneau du profil : identité, langue, club, déconnexion (ou connexion).
+import { useEffect } from 'react';
+import { api, type ClubDetail, type Me } from '../api';
+import { authClient } from '../authClient';
+import { useI18n, type Locale } from '../i18n';
+import { ClubLogo } from './ClubLogo';
+import { LoginOptions } from './LoginOptions';
+
+interface Props {
+  me: Me | null;
+  signedIn: boolean;
+  club: ClubDetail | null;
+  onClose: () => void;
+  onChangeClub: () => void;
+}
+
+export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub }: Props) {
+  const { t, locale, setLocale } = useI18n();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  function changeLocale(next: Locale) {
+    setLocale(next);
+    if (signedIn) api.updateMe({ locale: next }).catch(() => undefined);
+  }
+
+  return (
+    <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/60" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('profile.title')}
+        onClick={(e) => e.stopPropagation()}
+        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-night px-5 pt-3 pb-[max(env(safe-area-inset-bottom),20px)]"
+      >
+        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-line" aria-hidden="true" />
+        <div className="mb-5 flex items-center justify-between">
+          <h2 className="text-xl font-bold">{t('profile.title')}</h2>
+          <button type="button" onClick={onClose} className="h-10 px-2 text-sky">
+            {t('common.close')}
+          </button>
+        </div>
+
+        {signedIn && me ? (
+          <div className="mb-6 flex items-center gap-3">
+            {me.image ? (
+              <img src={me.image} alt="" referrerPolicy="no-referrer" className="size-12 rounded-full" />
+            ) : (
+              <span className="grid size-12 place-items-center rounded-full bg-night-3 text-lg font-semibold text-sky">
+                {(me.name || me.email).slice(0, 1).toUpperCase()}
+              </span>
+            )}
+            <div className="min-w-0">
+              {me.name && <p className="truncate font-semibold">{me.name}</p>}
+              <p className="truncate text-sm text-muted">{me.email}</p>
+            </div>
+          </div>
+        ) : (
+          <div className="mb-6">
+            <p className="mb-3 font-semibold">{t('profile.signin')}</p>
+            <LoginOptions />
+          </div>
+        )}
+
+        <section className="mb-6">
+          <h3 className="mb-2 text-sm font-semibold tracking-wide text-muted uppercase">{t('profile.club')}</h3>
+          <div className="flex items-center gap-3 rounded-2xl bg-night-2 p-3">
+            {club && <ClubLogo name={club.name} url={club.logoUrl} size={36} />}
+            <span className="flex-1 truncate font-medium">{club?.name ?? ''}</span>
+            <button type="button" onClick={onChangeClub} className="h-10 px-2 text-sm text-sky">
+              {t('profile.changeClub')}
+            </button>
+          </div>
+        </section>
+
+        <section className="mb-6">
+          <h3 className="mb-2 text-sm font-semibold tracking-wide text-muted uppercase">{t('profile.language')}</h3>
+          <div className="grid grid-cols-2 gap-2 rounded-2xl bg-night-2 p-1" role="radiogroup">
+            {(['fr', 'en'] as const).map((l) => (
+              <button
+                key={l}
+                type="button"
+                role="radio"
+                aria-checked={locale === l}
+                onClick={() => changeLocale(l)}
+                className={`h-11 rounded-xl font-medium ${locale === l ? 'bg-brand text-white' : 'text-muted'}`}
+              >
+                {l === 'fr' ? 'Français' : 'English'}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {signedIn && (
+          <button
+            type="button"
+            onClick={async () => {
+              await authClient.signOut();
+              onClose();
+            }}
+            className="h-12 w-full rounded-full border border-line text-base text-danger"
+          >
+            {t('profile.logout')}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

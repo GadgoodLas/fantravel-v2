@@ -1,196 +1,27 @@
-/* Styles provisoires de l'étape 1 ; Tailwind arrive à l'étape 3. */
-:root {
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  color: #0b1d14;
-  background: #f4f6f4;
+@import "tailwindcss";
+
+/* Identité FanTravel (reprise de la V1) : bleu nuit, bleu vif, ciel. */
+@theme {
+  --color-night: #0f172a;
+  --color-night-2: #16213a;
+  --color-night-3: #1e2b47;
+  --color-line: #2a3a5c;
+  --color-brand: #2563eb;
+  --color-brand-strong: #1d4ed8;
+  --color-sky: #38bdf8;
+  --color-muted: #94a3b8;
+  --color-danger: #f87171;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
+html,
 body {
-  margin: 0;
+  background: var(--color-night);
+  -webkit-tap-highlight-color: transparent;
 }
 
-.app {
-  max-width: 480px;
-  margin: 0 auto;
-  padding: 16px;
-}
-
-label {
-  display: block;
-  font-weight: 600;
-  margin-bottom: 8px;
-}
-
-input[type='search'] {
-  width: 100%;
-  box-sizing: border-box;
-  font-size: 16px;
-  padding: 12px;
-  border: 1px solid #c8d0ca;
-  border-radius: 10px;
-}
-
-.club-list {
-  list-style: none;
-  padding: 0;
-  margin: 12px 0;
-}
-
-.club-list button {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 52px;
-  padding: 8px 12px;
-  border: none;
-  border-bottom: 1px solid #e2e7e3;
-  background: white;
-  font-size: 16px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.club-list img,
-.club-header img {
-  width: 32px;
-  height: 32px;
-  object-fit: contain;
-}
-
-.club-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.match-card {
-  background: white;
-  border-radius: 14px;
-  padding: 16px;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
-}
-
-.teams {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  gap: 12px;
-  align-items: center;
-  font-size: 18px;
-}
-
-.teams span:last-child {
-  text-align: right;
-}
-
-.link {
-  background: none;
-  border: none;
-  color: #1a7f4b;
-  font-size: 15px;
-  padding: 8px 0;
-  cursor: pointer;
-}
-
-.muted {
-  color: #5c6b61;
-}
-
-.error {
-  color: #b42318;
-}
-
-.top-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.google-button {
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1px solid #c8d0ca;
-  border-radius: 22px;
-  background: white;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.google-button:disabled {
-  opacity: 0.6;
-}
-
-.user-chip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 15px;
-}
-
-.user-chip img {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-}
-
-.top-bar {
-  position: relative;
-}
-
-.login-panel {
-  position: absolute;
-  top: 56px;
-  right: 0;
-  z-index: 10;
-  width: min(340px, calc(100vw - 32px));
-  box-sizing: border-box;
-  padding: 16px;
-  background: white;
-  border-radius: 14px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.15);
-}
-
-.login-panel .close {
-  position: absolute;
-  top: 4px;
-  right: 10px;
-}
-
-.login-panel form {
-  display: grid;
-  gap: 8px;
-}
-
-.login-panel input[type='email'] {
-  font-size: 16px;
-  padding: 12px;
-  border: 1px solid #c8d0ca;
-  border-radius: 10px;
-}
-
-.wide {
-  width: 100%;
-}
-
-.primary-button {
-  min-height: 44px;
-  border: none;
-  border-radius: 22px;
-  background: #1a7f4b;
-  color: white;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.primary-button:disabled {
-  opacity: 0.6;
-}
-
-.separator {
-  text-align: center;
-  color: #5c6b61;
-  margin: 12px 0;
+/* Gros contraste et cibles tactiles larges : l'app sert dehors, souvent d'une main. */
+button,
+a {
+  touch-action: manipulation;
 }
