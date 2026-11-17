@@ -16,10 +16,16 @@ if (!existsSync(path)) {
 const raw = readFileSync(path);
 // Retire les octets nuls et les marques d'encodage laissés par PowerShell.
 const bytes = raw.filter((b, i) => b !== 0x00 && !(b === 0xff && raw[i + 1] === 0xfe) && !(b === 0xfe && raw[i - 1] === 0xff));
-const text = Buffer.from(bytes).toString('utf8').replace(/^﻿/, '');
+const text = Buffer.from(bytes)
+  .toString('utf8')
+  .replace(/^﻿/, '')
+  .replace(/\r\n?/g, '\n')
+  // Un `>>` sans retour à la ligne colle « BETTER_AUTH_SECRET=… » au bout de la
+  // ligne précédente (ex. GOOGLE_CLIENT_SECRET) : on le remet sur sa propre ligne.
+  .replace(/([^\n])BETTER_AUTH_SECRET=/g, '$1\nBETTER_AUTH_SECRET=');
 
 const lines = text
-  .split(/\r?\n/)
+  .split('\n')
   .filter((line) => !line.trim().startsWith('BETTER_AUTH_SECRET'));
 while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop();
 
