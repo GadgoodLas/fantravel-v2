@@ -3,7 +3,9 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { api, type ClubDetail, type Me, type NextMatch } from '../api';
 import { useI18n } from '../i18n';
 import { useStoredState } from '../lib/storage';
+import { Avatar } from './Avatar';
 import { ClubLogo } from './ClubLogo';
+import { Feed } from './Feed';
 import { MatchCard } from './MatchCard';
 import { ProfileSheet } from './ProfileSheet';
 
@@ -41,18 +43,21 @@ export function MainTabs({ clubId, me, signedIn, onChangeClub }: Props) {
           aria-label={t('profile.open')}
           className="grid size-10 place-items-center overflow-hidden rounded-full bg-night-3"
         >
-          {me?.image ? (
-            <img src={me.image} alt="" referrerPolicy="no-referrer" className="size-10 object-cover" />
-          ) : (
-            <span aria-hidden="true" className="text-sm font-semibold text-sky">
-              {(me?.name || me?.email || '?').slice(0, 1).toUpperCase()}
-            </span>
-          )}
+          <Avatar name={me?.name || me?.email || '?'} image={me?.image ?? null} size={40} />
         </button>
       </header>
 
       <main className="flex-1 px-4 py-5 pb-28">
-        {tab === 'club' && <ClubTab club={club} next={next} />}
+        {tab === 'club' && (
+          <ClubTab
+            club={club}
+            clubId={clubId}
+            next={next}
+            signedIn={signedIn}
+            refreshKey={`${me?.id ?? 'anon'}:${me?.clubs.map((c) => c.id).join(',') ?? ''}`}
+            onRequestLogin={() => setProfileOpen(true)}
+          />
+        )}
         {tab === 'match' && <MatchTab next={next} />}
         {tab === 'trip' && <TripTab clubId={clubId} next={next} />}
       </main>
@@ -100,7 +105,16 @@ function TabButton({ active, onClick, label, icon }: { active: boolean; onClick:
 
 // ---------- Onglets ----------
 
-function ClubTab({ club, next }: { club: ClubDetail | null; next: NextMatch | null | undefined }) {
+interface ClubTabProps {
+  club: ClubDetail | null;
+  clubId: string;
+  next: NextMatch | null | undefined;
+  signedIn: boolean;
+  refreshKey: string;
+  onRequestLogin: () => void;
+}
+
+function ClubTab({ club, clubId, next, signedIn, refreshKey, onRequestLogin }: ClubTabProps) {
   const { t } = useI18n();
   const members = club?.memberCount ?? 0;
   const membersText =
@@ -123,10 +137,13 @@ function ClubTab({ club, next }: { club: ClubDetail | null; next: NextMatch | nu
         <NextMatchBlock next={next} />
       </section>
 
-      <section className="rounded-2xl border border-dashed border-line p-5 text-center">
-        <h2 className="text-base font-semibold">{t('feed.soon.title')}</h2>
-        <p className="mt-1 text-sm text-muted">{t('feed.soon.body', { club: club?.name ?? '' })}</p>
-      </section>
+      <Feed
+        clubId={clubId}
+        clubName={club?.name ?? ''}
+        signedIn={signedIn}
+        refreshKey={refreshKey}
+        onRequestLogin={onRequestLogin}
+      />
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { db } from './db/client';
 import { isEmailConfigured } from './services/email';
 import { clubsRouter } from './routes/clubs';
 import { meRouter } from './routes/me';
+import { clubPostsRouter, postsRouter } from './routes/posts';
 
 // L'app Express sans `listen`, pour pouvoir la tester avec supertest.
 export function createApp() {
@@ -26,7 +27,9 @@ export function createApp() {
     res.json({ auth: { google: true, magicLink: isEmailConfigured() } });
   });
 
+  app.use('/api/clubs/:clubId/posts', clubPostsRouter);
   app.use('/api/clubs', clubsRouter);
+  app.use('/api/posts', postsRouter);
   app.use('/api/me', meRouter);
 
   // Erreurs : un message lisible côté app, le détail dans la console serveur.

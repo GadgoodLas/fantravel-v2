@@ -45,8 +45,28 @@ const fr = {
   'match.live': 'En cours',
   'match.going': "J'y vais",
   'match.soon': 'Le salon du match, la liste des présents et le point de rendez-vous arrivent bientôt.',
-  'feed.soon.title': 'Le fil du club arrive',
-  'feed.soon.body': 'Bientôt, les supporters de {club} pourront poster ici.',
+  'feed.title': 'Le fil du club',
+  'feed.empty': 'Aucun post pour l’instant. Lance la discussion !',
+  'feed.error': 'Impossible de charger le fil.',
+  'feed.retry': 'Réessayer',
+  'feed.loadMore': 'Voir plus',
+  'feed.new': 'Poster',
+  'feed.signinToPost': 'Connecte-toi pour poster, réagir et commenter.',
+  'feed.notMember': 'Rejoins {club} pour poster dans ce fil.',
+  'feed.composer.title': 'Nouveau post',
+  'feed.composer.placeholder': 'Quoi de neuf côté {club} ?',
+  'feed.composer.publish': 'Publier',
+  'feed.composer.publishing': 'Publication…',
+  'feed.delete': 'Supprimer',
+  'feed.deleteConfirm': 'Supprimer définitivement ce post ?',
+  'feed.react': 'Réagir avec un ballon',
+  'feed.comments.zero': 'Commenter',
+  'feed.comments.one': '1 commentaire',
+  'feed.comments.many': '{n} commentaires',
+  'comment.placeholder': 'Ton commentaire…',
+  'comment.send': 'Envoyer',
+  'comment.deleteConfirm': 'Supprimer ce commentaire ?',
+  'time.now': 'à l’instant',
   'trip.home': 'Match à domicile',
   'trip.away': 'Déplacement à {place}',
   'trip.awayNoPlace': 'Match à l’extérieur',
@@ -103,8 +123,28 @@ const en: Record<Key, string> = {
   'match.live': 'Live',
   'match.going': 'I’m going',
   'match.soon': 'The match room, who’s there and the meeting point are coming soon.',
-  'feed.soon.title': 'The club feed is coming',
-  'feed.soon.body': 'Soon, {club} fans will be able to post here.',
+  'feed.title': 'Club feed',
+  'feed.empty': 'No posts yet. Start the conversation!',
+  'feed.error': 'Couldn’t load the feed.',
+  'feed.retry': 'Try again',
+  'feed.loadMore': 'Load more',
+  'feed.new': 'Post',
+  'feed.signinToPost': 'Sign in to post, react and comment.',
+  'feed.notMember': 'Join {club} to post in this feed.',
+  'feed.composer.title': 'New post',
+  'feed.composer.placeholder': 'What’s new with {club}?',
+  'feed.composer.publish': 'Publish',
+  'feed.composer.publishing': 'Publishing…',
+  'feed.delete': 'Delete',
+  'feed.deleteConfirm': 'Delete this post for good?',
+  'feed.react': 'React with a ball',
+  'feed.comments.zero': 'Comment',
+  'feed.comments.one': '1 comment',
+  'feed.comments.many': '{n} comments',
+  'comment.placeholder': 'Your comment…',
+  'comment.send': 'Send',
+  'comment.deleteConfirm': 'Delete this comment?',
+  'time.now': 'just now',
   'trip.home': 'Home match',
   'trip.away': 'Away trip to {place}',
   'trip.awayNoPlace': 'Away match',
@@ -132,6 +172,8 @@ interface I18nValue {
   locale: Locale;
   setLocale: (locale: Locale) => void;
   t: (key: Key, vars?: Record<string, string | number>) => string;
+  // « il y a 5 min », « hier »… ; au-delà d'une semaine, la date.
+  relativeTime: (date: string | Date) => string;
 }
 
 const I18nContext = createContext<I18nValue | null>(null);
@@ -156,7 +198,24 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [locale],
   );
 
-  const value = useMemo(() => ({ locale, setLocale, t }), [locale, setLocale, t]);
+  const relativeTime = useCallback(
+    (date: string | Date) => {
+      const then = new Date(date).getTime();
+      const seconds = Math.round((then - Date.now()) / 1000);
+      if (Math.abs(seconds) < 45) return dictionaries[locale]['time.now'];
+      const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+      const minutes = Math.round(seconds / 60);
+      if (Math.abs(minutes) < 60) return rtf.format(minutes, 'minute');
+      const hours = Math.round(minutes / 60);
+      if (Math.abs(hours) < 24) return rtf.format(hours, 'hour');
+      const days = Math.round(hours / 24);
+      if (Math.abs(days) < 7) return rtf.format(days, 'day');
+      return new Date(date).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short' });
+    },
+    [locale],
+  );
+
+  const value = useMemo(() => ({ locale, setLocale, t, relativeTime }), [locale, setLocale, t, relativeTime]);
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 

@@ -232,6 +232,29 @@ export const post = pgTable(
   (t) => [index('post_club_created_idx').on(t.clubId, t.createdAt)],
 );
 
+export const postReaction = pgTable(
+  'post_reaction',
+  {
+    postId: uuid('post_id').notNull().references(() => post.id, { onDelete: 'cascade' }),
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.postId, t.userId] })],
+);
+
+export const postComment = pgTable(
+  'post_comment',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    postId: uuid('post_id').notNull().references(() => post.id, { onDelete: 'cascade' }),
+    authorId: text('author_id').notNull().references(() => user.id),
+    body: text('body').notNull(),
+    createdAt: createdAt(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (t) => [index('post_comment_post_created_idx').on(t.postId, t.createdAt)],
+);
+
 // Salon du match : un par couple (match, club) ; les supporters adverses sont séparés.
 export const message = pgTable(
   'message',

@@ -1,7 +1,7 @@
 # FanTravel v2
 
 Réseau social des supporters d'un même club, pensé pour le jour de match et les déplacements.
-Reconstruction pas à pas : voir le plan V1 (8 étapes). Ce dépôt en est à l'**étape 3 — Onboarding et onglets**.
+Reconstruction pas à pas : voir le plan V1 (8 étapes). Ce dépôt en est à l'**étape 4 — Fil du club**.
 
 ## Prérequis
 
@@ -27,7 +27,10 @@ npm test                      # tests des parcours critiques
 
 Ces commandes sont écrites pour Git Bash. Sous PowerShell, remplace `cp` par `copy`. Docker Desktop doit être **ouvert** avant `npm run db:up`.
 
-**Étape 3 terminée quand :** un nouvel utilisateur choisit son club, se connecte (ou passe), règle les
+**Étape 4 terminée quand :** deux comptes du même club voient les posts l'un de l'autre, réagissent ⚽ et
+commentent ; un compte d'un autre club peut lire mais pas écrire.
+
+**Étape 3 (faite) :** un nouvel utilisateur choisit son club, se connecte (ou passe), règle les
 notifications et arrive sur « Mon club » en moins d'une minute, en français ou en anglais.
 
 **Étape 2 (faite) :** tu te connectes avec ton vrai compte Google ou par lien magique, ton nom s'affiche en haut,
@@ -48,6 +51,7 @@ server/
     db/client.ts      connexion à la base
     routes/clubs.ts   GET /api/clubs, GET /api/clubs/:id/next-match
     routes/me.ts      /api/me : profil, langue, adhésion au club (connexion requise)
+    routes/posts.ts   fil du club : posts, réactions ⚽, commentaires
     index.ts          serveur HTTP + Socket.io
   test/               tests des parcours critiques (vitest + supertest)
   scripts/import.ts   import Highlightly → Postgres
@@ -56,7 +60,7 @@ server/
 src/
   App.tsx             onboarding puis onglets ; synchronise le club local avec le compte
   i18n.tsx            textes FR / EN
-  components/         Onboarding, ClubPicker, LoginOptions, MainTabs, MatchCard, ProfileSheet
+  components/         Onboarding, ClubPicker, LoginOptions, MainTabs, Feed, MatchCard, ProfileSheet
 public/icon.svg       icône FanTravel (reprise de la V1)
 ```
 
@@ -65,5 +69,6 @@ public/icon.svg       icône FanTravel (reprise de la V1)
 - Une seule base, aucune donnée fictive côté serveur.
 - Seul le serveur appelle l'API foot ; l'app ne lit que notre API.
 - Un test automatisé par parcours critique (`npm test`).
+- Fil du club : lecture libre ; poster, réagir et commenter réservés aux membres du club.
 - Connexion : Google ou lien magique par email ; jamais de mot de passe ni de connexion simulée.
 - Source foot : Highlightly (API-Football écartée : son plan gratuit s'arrête à la saison 2024).

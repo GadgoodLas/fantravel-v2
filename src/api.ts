@@ -43,6 +43,37 @@ export interface Me {
   clubs: (ClubRef & { role: 'fan' | 'moderator'; verifiedUntil: string | null })[];
 }
 
+export interface Author {
+  id: string;
+  name: string;
+  image: string | null;
+}
+
+export interface FeedPost {
+  id: string;
+  body: string;
+  createdAt: string;
+  author: Author;
+  reactionCount: number;
+  commentCount: number;
+  reactedByMe: boolean;
+  canDelete: boolean;
+}
+
+export interface FeedPage {
+  posts: FeedPost[];
+  nextBefore: string | null;
+  viewer: { signedIn: boolean; isMember: boolean };
+}
+
+export interface PostComment {
+  id: string;
+  body: string;
+  createdAt: string;
+  author: Author;
+  canDelete: boolean;
+}
+
 export interface AppConfig {
   auth: { google: boolean; magicLink: boolean };
 }
@@ -57,6 +88,16 @@ export class ApiError extends Error {
 }
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const res = await send(method, url, body);
+  return res.json() as Promise<T>;
+}
+
+// Pour les réponses sans contenu (204).
+async function requestEmpty(method: string, url: string, body?: unknown): Promise<void> {
+  await send(method, url, body);
+}
+
+async function send(method: string, url: string, body?: unknown): Promise<Response> {
   const res = await fetch(url, {
     method,
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
@@ -66,7 +107,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
     const data = (await res.json().catch(() => ({}))) as { error?: string };
     throw new ApiError(data.error ?? `Erreur ${res.status}`, res.status);
   }
-  return res.json() as Promise<T>;
+  return res;
 }
 
 export const api = {
@@ -82,4 +123,14 @@ export const api = {
   me: () => request<Me>('GET', '/api/me'),
   updateMe: (changes: { locale?: 'fr' | 'en'; homeCity?: string | null }) => request<Me>('PATCH', '/api/me', changes),
   joinClub: (clubId: string) => request<Me>('PUT', '/api/me/club', { clubId }),
+
+  feed: (clubId: string, before?: string | null) =>
+    request<FeedPage>('GET', `/api/clubs/${clubId}/posts${before ? `?before=${encodeURIComponent(before)}` : ''}`),
+  createPost: (clubId: string, body: string) => request<FeedPost>('POST', `/api/clubs/${clubId}/posts`, { body }),
+  deletePost: (postId: string) => requestEmpty('DELETE', `/api/posts/${postId}`),
+  setReaction: (postId: string, on: boolean) => requestEmpty(on ? 'PUT' : 'DELETE', `/api/posts/${postId}/reaction`),
+  comments: (postId: string) => request<PostComment[]>('GET', `/api/posts/${postId}/comments`),
+  addComment: (postId: string, body: string) => request<PostComment>('POST', `/api/posts/${postId}/comments`, { body }),
+  deleteComment: (postId: string, commentId: string) =>
+    requestEmpty('DELETE', `/api/posts/${postId}/comments/${commentId}`),
 };

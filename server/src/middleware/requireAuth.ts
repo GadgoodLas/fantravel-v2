@@ -16,3 +16,8 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 export function currentSession(res: Response): AuthSession {
   return res.locals.session as AuthSession;
 }
+
+// Session si l'utilisateur est connecté, sinon null (pour les lectures publiques).
+export async function optionalSession(req: Request): Promise<AuthSession | null> {
+  return auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+}
