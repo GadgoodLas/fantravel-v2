@@ -16,7 +16,7 @@ Reconstruction pas à pas : voir le plan V1 (8 étapes). Ce dépôt en est à l'
 ```bash
 npm install
 cp .env.example .env          # puis complète les clés (Highlightly, Google)
-echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)" >> .env
+npm run auth:secret           # écrit un BETTER_AUTH_SECRET aléatoire dans .env
 npm run db:up                 # Postgres dans Docker
 npm run db:generate           # crée la migration à partir du schéma
 npm run db:migrate            # applique la migration
