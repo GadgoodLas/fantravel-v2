@@ -2,6 +2,7 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
+import { isSafeRedirect } from '../src/auth';
 
 const app = createApp();
 
@@ -40,5 +41,16 @@ describe('connexion', () => {
       .set('Origin', 'http://localhost:5173')
       .send({ provider: 'google', callbackURL: 'https://site-pirate.example/' });
     expect(res.status).toBe(403);
+  });
+
+  it("n'accepte que des adresses de retour vers l'app", () => {
+    expect(isSafeRedirect(undefined)).toBe(true);
+    expect(isSafeRedirect('/club/123')).toBe(true);
+    expect(isSafeRedirect('http://localhost:5173/')).toBe(true);
+    expect(isSafeRedirect('//site-pirate.example')).toBe(false);
+    expect(isSafeRedirect('/\\site-pirate.example')).toBe(false);
+    expect(isSafeRedirect('https://site-pirate.example/')).toBe(false);
+    expect(isSafeRedirect('http://localhost:5173.site-pirate.example/')).toBe(false);
+    expect(isSafeRedirect('javascript:alert(1)')).toBe(false);
   });
 });
