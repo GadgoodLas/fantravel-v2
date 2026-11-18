@@ -43,6 +43,17 @@ jobs:
       - name: Vérification des types
         run: npm run typecheck
 
+      - name: Migrations à jour avec le schéma
+        run: |
+          npx drizzle-kit generate
+          if [ -n "$(git status --porcelain server/drizzle)" ]; then
+            echo "Le schéma a changé sans migration correspondante :"
+            git status --porcelain server/drizzle
+            exit 1
+          fi
+        env:
+          DATABASE_URL: postgres://fantravel:fantravel@localhost:5432/fantravel
+
       - name: Tests unitaires
         run: npm test
 

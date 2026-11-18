@@ -2,13 +2,42 @@ import type { NextMatch } from '../api';
 import { useI18n } from '../i18n';
 import { ClubLogo } from './ClubLogo';
 
-// Statuts Highlightly qui signifient « match en cours ».
-const LIVE = /half|extra|penalt|break|in progress|live/i;
+// Statuts Highlightly → libellé affiché. `live` : match en cours (badge rouge).
+type StatusKey =
+  | 'match.status.firstHalf'
+  | 'match.status.halfTime'
+  | 'match.status.secondHalf'
+  | 'match.status.extraTime'
+  | 'match.status.penalties'
+  | 'match.status.finished'
+  | 'match.status.postponed'
+  | 'match.status.cancelled'
+  | 'match.status.interrupted'
+  | 'match.live';
+
+const STATUS: Record<string, { key: StatusKey; live: boolean }> = {
+  'First half': { key: 'match.status.firstHalf', live: true },
+  'Half time': { key: 'match.status.halfTime', live: true },
+  'Second half': { key: 'match.status.secondHalf', live: true },
+  'Extra time': { key: 'match.status.extraTime', live: true },
+  'Break time': { key: 'match.status.extraTime', live: true },
+  Penalties: { key: 'match.status.penalties', live: true },
+  'In progress': { key: 'match.live', live: true },
+  Finished: { key: 'match.status.finished', live: false },
+  'Finished after penalties': { key: 'match.status.finished', live: false },
+  'Finished after extra time': { key: 'match.status.finished', live: false },
+  Postponed: { key: 'match.status.postponed', live: false },
+  Cancelled: { key: 'match.status.cancelled', live: false },
+  Suspended: { key: 'match.status.interrupted', live: true },
+  Interrupted: { key: 'match.status.interrupted', live: true },
+  Abandoned: { key: 'match.status.interrupted', live: false },
+};
 
 export function MatchCard({ match }: { match: NextMatch }) {
   const { t, locale } = useI18n();
   const kickoff = new Date(match.kickoffAt);
-  const isLive = LIVE.test(match.status) && kickoff.getTime() <= Date.now();
+  const status = STATUS[match.status];
+  const isLive = Boolean(status?.live) && kickoff.getTime() <= Date.now();
   const hasScore = match.homeScore !== null && match.awayScore !== null;
 
   const when = kickoff.toLocaleString(locale === 'fr' ? 'fr-FR' : 'en-GB', {
@@ -26,9 +55,12 @@ export function MatchCard({ match }: { match: NextMatch }) {
           {match.competition.name}
           {match.round ? ` · ${match.round}` : ''}
         </span>
-        {isLive && (
-          <span className="shrink-0 rounded-full bg-danger/20 px-2 py-0.5 text-xs font-semibold text-danger">
-            {t('match.live')}
+        {status && (
+          <span
+            className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${isLive ? 'bg-danger/20 text-danger' : 'bg-night-3 text-muted'}`}
+          >
+            {isLive && <span className="mr-1 inline-block size-1.5 animate-pulse rounded-full bg-danger align-middle" aria-hidden="true" />}
+            {t(status.key)}
           </span>
         )}
       </div>

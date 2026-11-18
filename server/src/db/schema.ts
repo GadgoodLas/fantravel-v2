@@ -315,3 +315,17 @@ export const report = pgTable(
     index('report_club_open_idx').on(t.clubId, t.resolvedAt),
   ],
 );
+
+// ---------- Quotas des API externes ----------
+
+// Requêtes envoyées par jour (UTC) à une API au quota limité (Highlightly : 100 par jour en gratuit).
+// Partagé entre l'import quotidien et le suivi des scores en direct.
+export const apiUsage = pgTable(
+  'api_usage',
+  {
+    provider: text('provider').notNull(),
+    day: text('day').notNull(), // AAAA-MM-JJ (UTC)
+    requests: integer('requests').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.provider, t.day] })],
+);

@@ -1,5 +1,6 @@
 // L'app après l'onboarding : en-tête, 3 onglets, barre du bas.
 import { useEffect, useState, type ReactNode } from 'react';
+import { getSocket } from '../lib/socket';
 import { api, type ClubDetail, type Me, type NextMatch } from '../api';
 import { useI18n } from '../i18n';
 import { useStoredState } from '../lib/storage';
@@ -47,6 +48,32 @@ export function MainTabs({ clubId, me, signedIn, onChangeClub }: Props) {
     api.club(clubId).then(setClub).catch(() => setClub(null));
     api.nextMatch(clubId).then(setNext).catch(() => setNext(null));
   }, [clubId, me?.clubs.length]);
+
+  // Pendant un match : score et période à jour. En direct via le salon quand il est ouvert,
+  // et par une vérification légère chaque minute (lecture en base, sans coût d'API).
+  const nextId = next?.id ?? null;
+  const kickoffAt = next?.kickoffAt ?? null;
+  useEffect(() => {
+    if (!nextId || !kickoffAt) return;
+    const socket = getSocket();
+    const onUpdate = (u: { id: string; status: string; homeScore: number | null; awayScore: number | null }) =>
+      setNext((n) => (n && n.id === u.id ? { ...n, status: u.status, homeScore: u.homeScore, awayScore: u.awayScore } : n));
+    socket.on('match:update', onUpdate);
+
+    const kickoff = new Date(kickoffAt).getTime();
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      if (now < kickoff - 15 * 60_000 || now > kickoff + 3 * 3_600_000 || document.hidden) return;
+      api
+        .nextMatch(clubId)
+        .then((fresh) => fresh && setNext(fresh))
+        .catch(() => undefined);
+    }, 60_000);
+    return () => {
+      socket.off('match:update', onUpdate);
+      window.clearInterval(timer);
+    };
+  }, [nextId, kickoffAt, clubId]);
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col">
