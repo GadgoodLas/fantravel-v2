@@ -4,8 +4,13 @@
 
 const DEFAULT_FROM = 'FanTravel <onboarding@resend.dev>';
 
+// Tests de bout en bout : les emails ne partent pas, le lien est gardé pour le test (jamais en production).
+function captureForTests(): boolean {
+  return process.env.E2E_TEST_HOOKS === '1' && process.env.NODE_ENV !== 'production';
+}
+
 export function isEmailConfigured(): boolean {
-  return Boolean(process.env.RESEND_API_KEY?.trim());
+  return captureForTests() || Boolean(process.env.RESEND_API_KEY?.trim());
 }
 
 interface EmailInput {
@@ -16,6 +21,12 @@ interface EmailInput {
 }
 
 export async function sendEmail({ to, subject, html, text }: EmailInput): Promise<void> {
+  if (captureForTests()) {
+    const { testOutbox } = await import('../routes/testHooks');
+    const link = text.match(/https?:\/\/\S+/)?.[0];
+    if (link) testOutbox.set(to.toLowerCase(), link);
+    return;
+  }
   const apiKey = process.env.RESEND_API_KEY?.trim();
   if (!apiKey) throw new Error('RESEND_API_KEY manquant : impossible d\'envoyer un email.');
 

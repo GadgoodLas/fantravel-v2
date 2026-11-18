@@ -14,6 +14,7 @@ import { clubPostsRouter, postsRouter } from './routes/posts';
 import { matchesRouter } from './routes/matches';
 import { clubModerationRouter, reportsRouter } from './routes/moderation';
 import { adminRouter, clubVerificationRouter } from './routes/verification';
+import { testHooksEnabled, testHooksRouter } from './routes/testHooks';
 
 // L'app Express sans `listen`, pour pouvoir la tester avec supertest.
 export function createApp() {
@@ -50,13 +51,15 @@ export function createApp() {
   app.use('/api/me', meRouter);
   app.use('/api/reports', reportsRouter);
   app.use('/api/admin', adminRouter);
+  if (testHooksEnabled()) app.use('/api/test', testHooksRouter);
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Introuvable.' });
   });
 
   // En production, le même serveur sert l'app compilée (dist/) : une seule adresse pour tout.
   const dist = resolve(process.env.STATIC_DIR ?? 'dist');
-  if (process.env.NODE_ENV === 'production' && existsSync(dist)) {
+  // SERVE_STATIC=1 : même chose hors production (tests de bout en bout sur l'app compilée).
+  if ((process.env.NODE_ENV === 'production' || process.env.SERVE_STATIC === '1') && existsSync(dist)) {
     app.use(
       express.static(dist, {
         index: false,
