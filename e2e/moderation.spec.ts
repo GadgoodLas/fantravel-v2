@@ -21,7 +21,8 @@ test('signalement traité par un modérateur du club', async ({ browser, request
   await modo.reload();
   await modo.getByRole('button', { name: 'Ouvrir le profil' }).click();
   await modo.getByRole('button', { name: 'Signalements du club' }).click();
-  const item = modo.getByRole('article').filter({ hasText: 'Message insultant envers l’arbitre' });
+  // La file s'affiche dans le panneau du profil, par-dessus le fil (où le post est encore visible).
+  const item = modo.getByRole('dialog', { name: 'Profil' }).getByRole('article').filter({ hasText: 'Message insultant envers l’arbitre' });
   await expect(item).toContainText('Insultes');
   await item.getByRole('button', { name: 'Retirer' }).click();
   await expect(modo.getByText('Aucun signalement en attente.')).toBeVisible();

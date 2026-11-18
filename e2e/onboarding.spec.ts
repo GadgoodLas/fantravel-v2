@@ -42,7 +42,11 @@ test('visiteur sans compte : il lit le fil mais ne peut pas poster', async ({ pa
 
   await expect(page.getByRole('banner').getByText(AWAY_CLUB)).toBeVisible();
   await expect(page.getByText('Connecte-toi pour poster, réagir et commenter.')).toBeVisible();
-  await expect(page.getByRole('button', { name: /Poster/ })).toHaveCount(0);
+  // « Poster » invite à se connecter au lieu d'ouvrir l'éditeur.
+  await page.getByRole('button', { name: /Poster/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Profil' }).getByText('Connecte-toi pour participer')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Nouveau post' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Fermer' }).click();
 
   // Le salon du match est réservé aux membres.
   await page.getByRole('navigation').getByRole('button', { name: 'Match' }).click();

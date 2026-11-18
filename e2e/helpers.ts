@@ -56,9 +56,14 @@ export async function supporter(browser: Browser, seed: Seed, email: string, clu
   await presetClub(page, clubId);
   await page.goto('/');
   await signIn(page, email);
+  await expect(page.getByText('Connecte-toi pour poster, réagir et commenter.')).toHaveCount(0);
+  // Le club choisi est enregistré sur le compte juste après la connexion : on attend l'adhésion,
+  // puis on recharge pour partir d'un état stable (fil et salon chargés en tant que membre).
+  await expect
+    .poll(async () => ((await (await page.request.get('/api/me')).json()) as { clubs: { id: string }[] }).clubs.map((c) => c.id))
+    .toContain(clubId);
+  await page.reload();
   await expect(page.getByRole('button', { name: 'Ouvrir le profil' })).toBeVisible();
-  // Le club local est enregistré sur le compte à la connexion : on attend que l'app le sache.
-  await expect(page.getByRole('button', { name: /Poster/ })).toBeVisible();
   return page;
 }
 
