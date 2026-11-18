@@ -1,0 +1,30 @@
+# Mise à jour quotidienne du calendrier et des scores (Highlightly → base de production).
+# Secrets du dépôt requis : PROD_DATABASE_URL et HIGHLIGHTLY_API_KEY.
+# Lançable aussi à la main : onglet Actions → « Import des matchs » → Run workflow.
+name: Import des matchs
+
+on:
+  schedule:
+    - cron: '17 4 * * *' # chaque jour vers 5 h 17 (heure de Paris en hiver)
+  workflow_dispatch:
+
+concurrency:
+  group: import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - name: Importer
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          HIGHLIGHTLY_API_KEY: ${{ secrets.HIGHLIGHTLY_API_KEY }}
+        run: npm run import

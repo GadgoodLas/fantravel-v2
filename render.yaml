@@ -1,0 +1,47 @@
+# Blueprint Render : un seul service web qui sert l'API, le temps réel et l'app compilée.
+# La base Postgres est chez Supabase (DATABASE_URL), comme les photos.
+# Les valeurs marquées `sync: false` sont demandées à la création, dans le tableau de bord Render.
+services:
+  - type: web
+    name: fantravel
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    autoDeploy: true
+    # Les outils de compilation (Vite, TypeScript) sont des devDependencies : on les installe aussi.
+    buildCommand: npm ci --include=dev && npm run build
+    # Migrations puis démarrage.
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 22.14.0
+      - key: DATABASE_URL
+        sync: false
+      - key: BETTER_AUTH_SECRET
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: HIGHLIGHTLY_API_KEY
+        sync: false

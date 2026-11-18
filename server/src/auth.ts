@@ -18,9 +18,10 @@ function required(name: string): string {
 }
 
 // Adresse du serveur API : Google y renvoie après connexion (/api/auth/callback/google).
-const baseURL = process.env.BETTER_AUTH_URL ?? 'http://localhost:3001';
+// Sur Render, RENDER_EXTERNAL_URL (l'adresse publique du service) sert pour les deux si rien n'est précisé.
+const baseURL = process.env.BETTER_AUTH_URL ?? process.env.RENDER_EXTERNAL_URL ?? 'http://localhost:3001';
 // Adresse de l'app : seule origine autorisée à appeler l'API de connexion.
-export const appURL = process.env.APP_URL ?? 'http://localhost:5173';
+export const appURL = process.env.APP_URL ?? process.env.RENDER_EXTERNAL_URL ?? 'http://localhost:5173';
 // En développement, la version compilée (`npm run preview`, pour tester le hors-ligne) tourne sur le port 4173.
 export const appOrigins = [
   new URL(appURL).origin,

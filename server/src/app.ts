@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { toNodeHandler } from 'better-auth/node';
 import { sql } from 'drizzle-orm';
@@ -16,6 +18,9 @@ import { adminRouter, clubVerificationRouter } from './routes/verification';
 // L'app Express sans `listen`, pour pouvoir la tester avec supertest.
 export function createApp() {
   const app = express();
+  // En ligne, l'app est derrière le proxy HTTPS de l'hébergeur : nécessaire pour les cookies sécurisés.
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
 
   // Better Auth doit passer AVANT express.json() : il lit le corps des requêtes lui-même.
   app.all('/api/auth/{*any}', toNodeHandler(auth));
@@ -45,6 +50,28 @@ export function createApp() {
   app.use('/api/me', meRouter);
   app.use('/api/reports', reportsRouter);
   app.use('/api/admin', adminRouter);
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'Introuvable.' });
+  });
+
+  // En production, le même serveur sert l'app compilée (dist/) : une seule adresse pour tout.
+  const dist = resolve(process.env.STATIC_DIR ?? 'dist');
+  if (process.env.NODE_ENV === 'production' && existsSync(dist)) {
+    app.use(
+      express.static(dist, {
+        index: false,
+        setHeaders(res, filePath) {
+          // Fichiers à nom versionné : en cache pour toujours. Le reste (index, service worker) : revalidé.
+          res.setHeader('Cache-Control', /[\\/]assets[\\/]/.test(filePath) ? 'public, max-age=31536000, immutable' : 'no-cache');
+        },
+      }),
+    );
+    // Toute autre page : l'app (le routage se fait côté navigateur).
+    app.get('/{*any}', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(resolve(dist, 'index.html'));
+    });
+  }
 
   // Erreurs : un message lisible côté app, le détail dans la console serveur.
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
