@@ -1,0 +1,55 @@
+# À chaque push et pull request : types, tests unitaires, tests d'intégration sur Postgres, compilation.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: fantravel
+          POSTGRES_PASSWORD: fantravel
+          POSTGRES_DB: fantravel
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fantravel"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - run: npm ci
+
+      - name: Vérification des types
+        run: npm run typecheck
+
+      - name: Tests unitaires
+        run: npm test
+
+      - name: Tests d'intégration (Postgres)
+        run: npm run test:integration
+        env:
+          TEST_DATABASE_URL: postgres://fantravel:fantravel@localhost:5432/fantravel_test
+
+      - name: Compilation de l'app
+        run: npx vite build

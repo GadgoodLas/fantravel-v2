@@ -24,7 +24,9 @@ npm run db:generate           # crée la migration à partir du schéma
 npm run db:migrate            # applique la migration
 npm run import                # importe les 7 coupes continentales (≈ 25 requêtes)
 npm run dev                   # API sur :3001, app sur http://localhost:5173
-npm test                      # tests des parcours critiques
+npm test                      # tests unitaires (sans base)
+npm run test:integration      # tests d'intégration sur la base fantravel_test (Docker allumé)
+npm run test:all              # types + unitaires + intégration
 ```
 
 Ces commandes sont écrites pour Git Bash. Sous PowerShell, remplace `cp` par `copy`. Docker Desktop doit être **ouvert** avant `npm run db:up`.
@@ -73,7 +75,8 @@ server/
     realtime.ts       salons Socket.io (un par match × club, membres seulement)
     routes/matches.ts contient aussi la fiche du stade (lecture libre, modérateurs des deux clubs)
     index.ts          serveur HTTP + Socket.io
-  test/               tests des parcours critiques (vitest + supertest)
+  test/               tests unitaires (vitest + supertest, sans base)
+  test/integration/   tests d'intégration : vraie base fantravel_test, connexion simulée, temps réel
   scripts/import.ts   import Highlightly → Postgres
   scripts/probe-highlightly.ts  test de couverture de la source
   drizzle/            migrations générées (à versionner)
@@ -91,7 +94,7 @@ public/manifest.webmanifest   app installable sur le téléphone
 
 - Une seule base, aucune donnée fictive côté serveur.
 - Seul le serveur appelle l'API foot ; l'app ne lit que notre API.
-- Un test automatisé par parcours critique (`npm test`).
+- Tests : unitaires (`npm test`) et d'intégration sur une base dédiée `fantravel_test`, créée, migrée et vidée automatiquement ; la CI GitHub les lance à chaque push.
 - Fil du club : lecture libre ; poster, réagir et commenter réservés aux membres du club.
 - Page match : salon, présents et rendez-vous réservés aux membres du club (sécurité) ; seul le nombre de présents est public. Rendez-vous proposés par les modérateurs vérifiés.
 - Photos : réduites sur le téléphone (1600 px, WebP/JPEG, sans EXIF), vérifiées par le serveur, stockées dans Supabase.
