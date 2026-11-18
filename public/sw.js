@@ -1,0 +1,75 @@
+// Service worker FanTravel : l'app s'ouvre sans réseau, avec les dernières données connues.
+// - Page et code : la version en ligne d'abord, sinon celle en cache.
+// - Fichiers compilés (/assets/…, noms uniques) : depuis le cache, téléchargés une seule fois.
+// - Quelques lectures d'API utiles au stade : réseau d'abord, cache en secours.
+// Jamais en cache : connexion (/api/auth), temps réel (/socket.io), écritures (POST, PUT…).
+const VERSION = 'v1';
+const SHELL = `ft-shell-${VERSION}`;
+const ASSETS = `ft-assets-${VERSION}`;
+const API = 'ft-api';
+
+const SHELL_URLS = ['/', '/icon.svg', '/manifest.webmanifest'];
+const API_CACHEABLE = [
+  /^\/api\/config$/,
+  /^\/api\/me$/,
+  /^\/api\/clubs\/[^/]+$/,
+  /^\/api\/clubs\/[^/]+\/next-match$/,
+  /^\/api\/clubs\/[^/]+\/posts$/,
+  /^\/api\/matches\/[^/]+\/(room|stadium)$/,
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(SHELL).then((cache) => cache.addAll(SHELL_URLS)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => ![SHELL, ASSETS, API].includes(k)).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+// Déconnexion : l'app demande d'effacer les données mises en cache.
+self.addEventListener('message', (event) => {
+  if (event.data === 'clear-api') event.waitUntil(caches.delete(API));
+});
+
+async function networkFirst(request, cacheName, fallbackUrl) {
+  const cache = await caches.open(cacheName);
+  try {
+    const response = await fetch(request);
+    if (response.ok) await cache.put(fallbackUrl ?? request, response.clone());
+    return response;
+  } catch {
+    const cached = await cache.match(fallbackUrl ?? request);
+    if (cached) return cached;
+    throw new Error('Hors-ligne et rien en cache');
+  }
+}
+
+async function cacheFirst(request) {
+  const cache = await caches.open(ASSETS);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+  const response = await fetch(request);
+  if (response.ok) await cache.put(request, response.clone());
+  return response;
+}
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/auth') || url.pathname.startsWith('/socket.io')) return;
+
+  if (request.mode === 'navigate') {
+    event.respondWith(networkFirst(request, SHELL, '/'));
+  } else if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(cacheFirst(request));
+  } else if (API_CACHEABLE.some((re) => re.test(url.pathname))) {
+    event.respondWith(networkFirst(request, API));
+  }
+});

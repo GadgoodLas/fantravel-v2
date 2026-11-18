@@ -97,7 +97,32 @@ export interface ChatMessage {
   id: string;
   body: string;
   createdAt: string;
+  clientId?: string | null;
   author: Author;
+}
+
+export interface Stadium {
+  id: string;
+  name: string;
+  city: string | null;
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
+  awayGate: string | null;
+  gatesOpenMinutes: number | null;
+  bannedItems: string | null;
+  notes: string | null;
+  updatedAt: string | null;
+}
+
+export interface StadiumInput {
+  name: string;
+  city: string;
+  address: string;
+  awayGate: string;
+  gatesOpenMinutes: number | null;
+  bannedItems: string;
+  notes: string;
 }
 
 export interface MatchRoom {
@@ -191,8 +216,11 @@ export const api = {
     request<Meetup[]>('POST', `/api/matches/${matchId}/meetups`, { clubId, placeName, meetAt }),
   voteMeetup: (matchId: string, clubId: string, meetupId: string, on: boolean) =>
     request<Meetup[]>(on ? 'PUT' : 'DELETE', `/api/matches/${matchId}/meetups/${meetupId}/vote`, { clubId }),
-  sendMessage: (matchId: string, clubId: string, body: string) =>
-    request<ChatMessage>('POST', `/api/matches/${matchId}/messages`, { clubId, body }),
+  sendMessage: (matchId: string, clubId: string, body: string, clientId?: string) =>
+    request<ChatMessage>('POST', `/api/matches/${matchId}/messages`, { clubId, body, clientId }),
+  stadium: (matchId: string) => request<{ stadium: Stadium | null; canEdit: boolean }>('GET', `/api/matches/${matchId}/stadium`),
+  saveStadium: (matchId: string, input: StadiumInput) =>
+    request<{ stadium: Stadium | null; canEdit: boolean }>('PUT', `/api/matches/${matchId}/stadium`, input),
 
   deleteComment: (postId: string, commentId: string) =>
     requestEmpty('DELETE', `/api/posts/${postId}/comments/${commentId}`),

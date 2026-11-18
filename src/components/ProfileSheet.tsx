@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { api, type ClubDetail, type Me } from '../api';
 import { authClient } from '../authClient';
 import { useI18n, type Locale } from '../i18n';
+import { clearOfflineData } from '../lib/offline';
 import { ClubLogo } from './ClubLogo';
 import { LoginOptions } from './LoginOptions';
 
@@ -100,6 +101,7 @@ export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub }: Prop
             type="button"
             onClick={async () => {
               await authClient.signOut();
+              await clearOfflineData();
               onClose();
             }}
             className="h-12 w-full rounded-full border border-line text-base text-danger"

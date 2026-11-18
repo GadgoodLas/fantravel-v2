@@ -4,7 +4,7 @@
 import { Router, type Request, type Response } from 'express';
 import { and, asc, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '../db/client';
-import { attendance, clubMember, meetup, meetupVote, message, user } from '../db/schema';
+import { attendance, club, clubMember, match, meetup, meetupVote, message, stadium, user } from '../db/schema';
 import { currentSession, optionalSession, requireAuth } from '../middleware/requireAuth';
 import { emitToRoom } from '../realtime';
 import { isActiveModerator, isMatchDay, matchForClub, membershipOf } from '../services/matchRoom';
@@ -236,11 +236,15 @@ matchesRouter.get('/:matchId/meetups', requireAuth, async (req, res) => {
   res.json(await meetups(p.matchId, p.clubId, me.id));
 });
 
-// POST /api/matches/:matchId/messages { clubId, body } — écrire dans le salon (membres du club).
+// POST /api/matches/:matchId/messages { clubId, body, clientId? } — écrire dans le salon (membres du club).
+// `clientId` (choisi par l'app) rend l'envoi rejouable : après une coupure réseau, le même message
+// renvoyé n'est enregistré et diffusé qu'une fois.
 matchesRouter.post('/:matchId/messages', requireAuth, async (req, res) => {
   const { user: me } = currentSession(res);
   const p = ids(req);
-  const body = cleanBody((req.body ?? {}).body, MESSAGE_MAX_LENGTH);
+  const input = (req.body ?? {}) as { body?: unknown; clientId?: unknown };
+  const body = cleanBody(input.body, MESSAGE_MAX_LENGTH);
+  const clientId = typeof input.clientId === 'string' && /^[\w-]{8,64}$/.test(input.clientId) ? input.clientId : null;
   if (!p || !body) {
     res.status(400).json({ error: `Message entre 1 et ${MESSAGE_MAX_LENGTH} caractères.` });
     return;
@@ -253,6 +257,20 @@ matchesRouter.post('/:matchId/messages', requireAuth, async (req, res) => {
     res.status(403).json({ error: 'Réservé aux membres du club.' });
     return;
   }
+
+  const author = { id: me.id, name: me.name, image: me.image ?? null };
+  if (clientId) {
+    const [already] = await db
+      .select({ id: message.id, body: message.body, createdAt: message.createdAt })
+      .from(message)
+      .where(and(eq(message.authorId, me.id), eq(message.clientId, clientId)))
+      .limit(1);
+    if (already) {
+      res.json({ ...already, clientId, author });
+      return;
+    }
+  }
+
   const now = Date.now();
   if (now - (lastMessage.get(me.id) ?? 0) < 1_000) {
     res.status(429).json({ error: 'Doucement : un message par seconde.' });
@@ -262,9 +280,143 @@ matchesRouter.post('/:matchId/messages', requireAuth, async (req, res) => {
 
   const [created] = await db
     .insert(message)
-    .values({ matchId: p.matchId, clubId: p.clubId, authorId: me.id, body })
+    .values({ matchId: p.matchId, clubId: p.clubId, authorId: me.id, body, clientId })
+    .onConflictDoNothing()
     .returning({ id: message.id, createdAt: message.createdAt });
-  const payload = { id: created.id, body, createdAt: created.createdAt, author: { id: me.id, name: me.name, image: me.image ?? null } };
+  if (!created) {
+    // Course entre deux renvois du même message : l'autre requête l'a déjà enregistré.
+    res.status(409).json({ error: 'Message déjà reçu.' });
+    return;
+  }
+  const payload = { id: created.id, body, createdAt: created.createdAt, clientId, author };
   emitToRoom(p.matchId, p.clubId, 'message:new', payload);
   res.status(201).json(payload);
+});
+
+// ---------- Fiche du stade ----------
+
+const STADIUM_LIMITS = { name: 120, city: 80, address: 200, awayGate: 120, bannedItems: 500, notes: 1000 } as const;
+
+// Texte facultatif : null si vide, refusé (undefined) si trop long ou mal typé.
+export function optionalText(value: unknown, max: number): string | null | undefined {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') return undefined;
+  const text = value.replace(/\r\n?/g, '\n').trim();
+  if (text.length === 0) return null;
+  return text.length <= max ? text : undefined;
+}
+
+// Le stade d'un match : celui du match, sinon le stade habituel du club qui reçoit.
+async function stadiumForMatch(matchId: string) {
+  const [m] = await db
+    .select({ id: match.id, stadiumId: match.stadiumId, homeClubId: match.homeClubId, awayClubId: match.awayClubId, homeStadiumId: club.stadiumId })
+    .from(match)
+    .innerJoin(club, eq(match.homeClubId, club.id))
+    .where(eq(match.id, matchId))
+    .limit(1);
+  if (!m) return null;
+  const stadiumId = m.stadiumId ?? m.homeStadiumId;
+  const [row] = stadiumId
+    ? await db
+        .select({
+          id: stadium.id,
+          name: stadium.name,
+          city: stadium.city,
+          address: stadium.address,
+          lat: stadium.lat,
+          lng: stadium.lng,
+          awayGate: stadium.awayGate,
+          gatesOpenMinutes: stadium.gatesOpenMinutes,
+          bannedItems: stadium.bannedItems,
+          notes: stadium.notes,
+          updatedAt: stadium.updatedAt,
+        })
+        .from(stadium)
+        .where(eq(stadium.id, stadiumId))
+        .limit(1)
+    : [];
+  return { match: m, stadium: row ?? null };
+}
+
+async function canEditStadium(userId: string | null, homeClubId: string, awayClubId: string) {
+  if (!userId) return false;
+  const [home, away] = await Promise.all([membershipOf(userId, homeClubId), membershipOf(userId, awayClubId)]);
+  return isActiveModerator(home) || isActiveModerator(away);
+}
+
+// GET /api/matches/:matchId/stadium — lecture libre (informations pratiques, officielles).
+matchesRouter.get('/:matchId/stadium', async (req, res) => {
+  if (!isUuid(req.params.matchId)) {
+    res.status(404).json({ error: 'Match introuvable.' });
+    return;
+  }
+  const found = await stadiumForMatch(req.params.matchId);
+  if (!found) {
+    res.status(404).json({ error: 'Match introuvable.' });
+    return;
+  }
+  const viewer = await optionalSession(req);
+  res.json({
+    stadium: found.stadium,
+    canEdit: await canEditStadium(viewer?.user.id ?? null, found.match.homeClubId, found.match.awayClubId),
+  });
+});
+
+// PUT /api/matches/:matchId/stadium — modérateurs vérifiés de l'un des deux clubs.
+matchesRouter.put('/:matchId/stadium', requireAuth, async (req, res) => {
+  const { user: me } = currentSession(res);
+  if (!isUuid(req.params.matchId)) {
+    res.status(404).json({ error: 'Match introuvable.' });
+    return;
+  }
+  const found = await stadiumForMatch(req.params.matchId);
+  if (!found) {
+    res.status(404).json({ error: 'Match introuvable.' });
+    return;
+  }
+  if (!(await canEditStadium(me.id, found.match.homeClubId, found.match.awayClubId))) {
+    res.status(403).json({ error: 'Seuls les modérateurs vérifiés des deux clubs peuvent modifier cette fiche.' });
+    return;
+  }
+
+  const input = (req.body ?? {}) as Record<string, unknown>;
+  const name = optionalText(input.name, STADIUM_LIMITS.name);
+  const fields = {
+    city: optionalText(input.city, STADIUM_LIMITS.city),
+    address: optionalText(input.address, STADIUM_LIMITS.address),
+    awayGate: optionalText(input.awayGate, STADIUM_LIMITS.awayGate),
+    bannedItems: optionalText(input.bannedItems, STADIUM_LIMITS.bannedItems),
+    notes: optionalText(input.notes, STADIUM_LIMITS.notes),
+  };
+  const gates = input.gatesOpenMinutes;
+  const gatesOpenMinutes =
+    gates === undefined || gates === null || gates === '' ? null : Number.isInteger(gates) && (gates as number) >= 0 && (gates as number) <= 360 ? (gates as number) : undefined;
+  if (!name || gatesOpenMinutes === undefined || Object.values(fields).some((v) => v === undefined)) {
+    res.status(400).json({ error: 'Fiche invalide : nom du stade obligatoire, textes trop longs ou ouverture des portes hors limites (0 à 360 min).' });
+    return;
+  }
+
+  const values = {
+    name,
+    city: fields.city ?? null,
+    address: fields.address ?? null,
+    awayGate: fields.awayGate ?? null,
+    bannedItems: fields.bannedItems ?? null,
+    notes: fields.notes ?? null,
+    gatesOpenMinutes,
+    updatedAt: new Date(),
+    updatedBy: me.id,
+  };
+
+  if (found.stadium) {
+    await db.update(stadium).set(values).where(eq(stadium.id, found.stadium.id));
+  } else {
+    const [created] = await db.insert(stadium).values(values).returning({ id: stadium.id });
+    await db.update(match).set({ stadiumId: created.id }).where(eq(match.id, found.match.id));
+    // Devient le stade habituel du club qui reçoit, s'il n'en avait pas.
+    await db.update(club).set({ stadiumId: created.id }).where(and(eq(club.id, found.match.homeClubId), isNull(club.stadiumId)));
+  }
+
+  const updated = await stadiumForMatch(found.match.id);
+  res.json({ stadium: updated?.stadium ?? null, canEdit: true });
 });

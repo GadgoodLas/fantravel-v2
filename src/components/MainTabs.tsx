@@ -8,6 +8,8 @@ import { ClubLogo } from './ClubLogo';
 import { Feed } from './Feed';
 import { MatchCard } from './MatchCard';
 import { MatchRoom } from './MatchRoom';
+import { TripTab } from './TripTab';
+import { useOnline } from '../lib/offline';
 import { ProfileSheet } from './ProfileSheet';
 
 type Tab = 'club' | 'match' | 'trip';
@@ -25,6 +27,7 @@ export function MainTabs({ clubId, me, signedIn, onChangeClub }: Props) {
   const [club, setClub] = useState<ClubDetail | null>(null);
   const [next, setNext] = useState<NextMatch | null | undefined>(undefined);
   const [profileOpen, setProfileOpen] = useState(false);
+  const online = useOnline();
 
   useEffect(() => {
     setClub(null);
@@ -47,6 +50,12 @@ export function MainTabs({ clubId, me, signedIn, onChangeClub }: Props) {
           <Avatar name={me?.name || me?.email || '?'} image={me?.image ?? null} size={40} />
         </button>
       </header>
+
+      {!online && (
+        <p role="status" className="bg-danger/15 px-4 py-2 text-center text-sm text-danger">
+          {t('offline.banner')}
+        </p>
+      )}
 
       <main className="flex-1 px-4 py-5 pb-28">
         {tab === 'club' && (
@@ -153,24 +162,6 @@ function ClubTab({ club, clubId, next, signedIn, refreshKey, onRequestLogin }: C
         refreshKey={refreshKey}
         onRequestLogin={onRequestLogin}
       />
-    </div>
-  );
-}
-
-function TripTab({ clubId, next }: { clubId: string; next: NextMatch | null | undefined }) {
-  const { t } = useI18n();
-  if (next === undefined) return <Skeleton />;
-  if (next === null) return <p className="py-10 text-center text-muted">{t('match.none')}</p>;
-
-  const isHome = next.home.id === clubId;
-  const place = next.stadium?.city ?? next.stadium?.name ?? null;
-  const title = isHome ? t('trip.home') : place ? t('trip.away', { place }) : t('trip.awayNoPlace');
-
-  return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold">{title}</h1>
-      <MatchCard match={next} />
-      <p className="rounded-2xl border border-dashed border-line p-5 text-center text-sm text-muted">{t('trip.soon')}</p>
     </div>
   );
 }

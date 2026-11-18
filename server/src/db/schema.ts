@@ -13,6 +13,7 @@ import {
   uuid,
   primaryKey,
   index,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
 // ---------- Énumérations ----------
@@ -108,11 +109,13 @@ export const stadium = pgTable('stadium', {
   address: text('address'),
   lat: doublePrecision('lat'),
   lng: doublePrecision('lng'),
-  // Infos de déplacement, saisies à la main (étape 6)
+  // Infos de déplacement, saisies par les modérateurs (étape 6)
   awayGate: text('away_gate'),
   gatesOpenMinutes: integer('gates_open_minutes'),
   bannedItems: text('banned_items'),
   notes: text('notes'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }),
+  updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
 });
 
 export const club = pgTable(
@@ -264,10 +267,15 @@ export const message = pgTable(
     clubId: uuid('club_id').notNull().references(() => club.id),
     authorId: text('author_id').notNull().references(() => user.id),
     body: text('body').notNull(),
+    // Identifiant choisi par l'app : un message renvoyé après une coupure réseau n'est enregistré qu'une fois.
+    clientId: text('client_id'),
     createdAt: createdAt(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
   },
-  (t) => [index('message_room_created_idx').on(t.matchId, t.clubId, t.createdAt)],
+  (t) => [
+    index('message_room_created_idx').on(t.matchId, t.clubId, t.createdAt),
+    uniqueIndex('message_author_client_idx').on(t.authorId, t.clientId),
+  ],
 );
 
 export const pushSubscription = pgTable('push_subscription', {

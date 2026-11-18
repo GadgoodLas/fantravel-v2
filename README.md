@@ -1,7 +1,7 @@
 # FanTravel v2
 
 Réseau social des supporters d'un même club, pensé pour le jour de match et les déplacements.
-Reconstruction pas à pas : voir le plan V1 (8 étapes). Ce dépôt en est à l'**étape 5 — Page match en direct**.
+Reconstruction pas à pas : voir le plan V1 (8 étapes). Ce dépôt en est à l'**étape 6 — Fiche déplacement et hors-ligne**.
 
 ## Prérequis
 
@@ -29,7 +29,17 @@ npm test                      # tests des parcours critiques
 
 Ces commandes sont écrites pour Git Bash. Sous PowerShell, remplace `cp` par `copy`. Docker Desktop doit être **ouvert** avant `npm run db:up`.
 
-**Étape 5 terminée quand :** sur deux téléphones du même club, un message du salon apparaît en moins
+**Étape 6 terminée quand :** en mode avion, l'app installée s'ouvre avec la fiche du stade et le salon,
+et un message écrit hors réseau part tout seul au retour du réseau.
+
+Tester le hors-ligne (le service worker n'est actif que dans la version compilée) :
+
+```bash
+npm run build
+npm run preview               # http://localhost:4173, avec l'API qui tourne via `npm run dev:api`
+```
+
+**Étape 5 (faite) :** sur deux téléphones du même club, un message du salon apparaît en moins
 d'une seconde et la liste des présents se met à jour ; un modérateur publie un rendez-vous et les membres
 votent « OK ».
 
@@ -61,6 +71,7 @@ server/
     routes/posts.ts   fil du club : posts, réactions ⚽, commentaires
     routes/matches.ts page match : présence, rendez-vous, votes, messages
     realtime.ts       salons Socket.io (un par match × club, membres seulement)
+    routes/matches.ts contient aussi la fiche du stade (lecture libre, modérateurs des deux clubs)
     index.ts          serveur HTTP + Socket.io
   test/               tests des parcours critiques (vitest + supertest)
   scripts/import.ts   import Highlightly → Postgres
@@ -69,8 +80,11 @@ server/
 src/
   App.tsx             onboarding puis onglets ; synchronise le club local avec le compte
   i18n.tsx            textes FR / EN
-  components/         Onboarding, ClubPicker, LoginOptions, MainTabs, Feed, MatchRoom, MatchCard, ProfileSheet
+  components/         Onboarding, ClubPicker, LoginOptions, MainTabs, Feed, MatchRoom, TripTab, MatchCard, ProfileSheet
+  lib/offline.ts      « Garder hors-ligne », téléchargement automatique la veille, détection du réseau
 public/icon.svg       icône FanTravel (reprise de la V1)
+public/sw.js          service worker : app et dernières données disponibles sans réseau
+public/manifest.webmanifest   app installable sur le téléphone
 ```
 
 ## Règles du projet

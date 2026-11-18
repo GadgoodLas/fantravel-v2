@@ -21,6 +21,11 @@ function required(name: string): string {
 const baseURL = process.env.BETTER_AUTH_URL ?? 'http://localhost:3001';
 // Adresse de l'app : seule origine autorisée à appeler l'API de connexion.
 export const appURL = process.env.APP_URL ?? 'http://localhost:5173';
+// En développement, la version compilée (`npm run preview`, pour tester le hors-ligne) tourne sur le port 4173.
+export const appOrigins = [
+  new URL(appURL).origin,
+  ...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:4173']),
+];
 
 // Une adresse de retour est acceptée seulement si elle mène à l'app :
 // un chemin relatif (« /club ») ou une URL qui commence par APP_URL.
@@ -29,7 +34,7 @@ export function isSafeRedirect(value: unknown): boolean {
   if (typeof value !== 'string') return false;
   if (value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/\\')) return true;
   try {
-    return new URL(value).origin === new URL(appURL).origin;
+    return appOrigins.includes(new URL(value).origin);
   } catch {
     return false;
   }
@@ -53,7 +58,7 @@ export const auth = betterAuth({
   },
   baseURL,
   secret: required('BETTER_AUTH_SECRET'),
-  trustedOrigins: [appURL],
+  trustedOrigins: appOrigins,
   telemetry: { enabled: false },
   database: drizzleAdapter(db, {
     provider: 'pg',

@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { roomName } from '../src/realtime';
 import { isActiveModerator, isMatchDay } from '../src/services/matchRoom';
+import { optionalText } from '../src/routes/matches';
+import { isSafeRedirect } from '../src/auth';
 
 const app = createApp();
 const MATCH = '33333333-3333-3333-3333-333333333333';
@@ -44,5 +46,23 @@ describe('page match', () => {
       (await request(app).post(`/api/matches/${MATCH}/meetups`).send({ clubId: CLUB, placeName: 'Bar', meetAt: '2026-11-26T18:00:00Z' })).status,
     ).toBe(401);
     expect((await request(app).get(`/api/matches/${MATCH}/meetups?clubId=${CLUB}`)).status).toBe(401);
+  });
+
+  it('fiche du stade : lecture libre mais identifiant valide, modification connectée', async () => {
+    expect((await request(app).get('/api/matches/pas-un-id/stadium')).status).toBe(404);
+    expect((await request(app).put(`/api/matches/${MATCH}/stadium`).send({ name: 'Stade' })).status).toBe(401);
+  });
+
+  it('fiche du stade : champs facultatifs nettoyés et limités', () => {
+    expect(optionalText(undefined, 10)).toBeNull();
+    expect(optionalText('   ', 10)).toBeNull();
+    expect(optionalText('  Porte 7  ', 10)).toBe('Porte 7');
+    expect(optionalText('x'.repeat(11), 10)).toBeUndefined();
+    expect(optionalText(42, 10)).toBeUndefined();
+  });
+
+  it("la version compilée locale (port 4173) est autorisée hors production", () => {
+    expect(isSafeRedirect('http://localhost:4173/')).toBe(true);
+    expect(isSafeRedirect('http://localhost:4174/')).toBe(false);
   });
 });

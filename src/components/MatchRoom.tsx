@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError, type Attendee, type AttendanceStatus, type ChatMessage, type MatchRoom as Room, type Meetup, type NextMatch } from '../api';
 import { useI18n } from '../i18n';
 import { getSocket } from '../lib/socket';
+import { keepOffline, offlineSavedAt, offlineSupported } from '../lib/offline';
 import { Avatar } from './Avatar';
 import { MatchCard } from './MatchCard';
 
@@ -81,6 +82,17 @@ interface MemberRoomProps {
 
 function MemberRoom({ room, matchId, clubId, setRoom }: MemberRoomProps) {
   const [connected, setConnected] = useState(true);
+
+  // Tu y vas et le match est dans moins de 36 h : on garde tout pour le hors-ligne
+  // (au plus une fois toutes les 6 h), sans attendre que tu y penses.
+  useEffect(() => {
+    if (!room.viewer.attendance || !offlineSupported()) return;
+    const untilKickoff = new Date(room.match.kickoffAt).getTime() - Date.now();
+    if (untilKickoff > 36 * 3_600_000 || untilKickoff < -3 * 3_600_000) return;
+    const saved = offlineSavedAt(matchId);
+    if (saved && Date.now() - new Date(saved).getTime() < 6 * 3_600_000) return;
+    void keepOffline(matchId, clubId);
+  }, [room.viewer.attendance, room.match.kickoffAt, matchId, clubId]);
 
   // Temps réel : rejoindre le salon, écouter messages, présences et rendez-vous.
   useEffect(() => {
@@ -357,33 +369,101 @@ interface ChatProps {
   setRoom: (update: (room: Room | null) => Room | null) => void;
 }
 
+interface Pending {
+  clientId: string;
+  body: string;
+  createdAt: string;
+}
+
+function newClientId(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  }
+}
+
 function Chat({ messages, matchId, clubId, connected, setRoom }: ChatProps) {
   const { t, locale } = useI18n();
+  const storageKey = `ft.pending.${matchId}.${clubId}`;
   const [text, setText] = useState('');
-  const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Messages écrits sans réseau : gardés sur l'appareil et renvoyés au retour du réseau.
+  const [pending, setPending] = useState<Pending[]>(() => {
+    try {
+      return JSON.parse(window.localStorage.getItem(storageKey) ?? '[]') as Pending[];
+    } catch {
+      return [];
+    }
+  });
   const list = useRef<HTMLOListElement>(null);
+  const flushing = useRef(false);
+  const pendingRef = useRef(pending);
+
+  useEffect(() => {
+    pendingRef.current = pending;
+    try {
+      if (pending.length) window.localStorage.setItem(storageKey, JSON.stringify(pending));
+      else window.localStorage.removeItem(storageKey);
+    } catch {
+      // stockage indisponible : la file reste en mémoire
+    }
+  }, [pending, storageKey]);
 
   // Reste collé en bas quand un message arrive.
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
-  }, [messages.length]);
+  }, [messages.length, pending.length]);
+
+  const deliver = useCallback(
+    async (item: Pending): Promise<'sent' | 'retry' | 'dropped'> => {
+      try {
+        const created = await api.sendMessage(matchId, clubId, item.body, item.clientId);
+        setRoom((r) => (r && !r.messages.some((m) => m.id === created.id) ? { ...r, messages: [...r.messages, created] } : r));
+        return 'sent';
+      } catch (err) {
+        if (!(err instanceof ApiError)) return 'retry'; // pas de réponse : réseau coupé
+        if (err.status === 409) return 'sent'; // déjà reçu par le serveur
+        if (err.status === 429 || err.status >= 500) return 'retry';
+        setError(err.message);
+        return 'dropped';
+      }
+    },
+    [matchId, clubId, setRoom],
+  );
+
+  // Renvoie la file, dans l'ordre, en s'arrêtant au premier échec réseau.
+  const flush = useCallback(async () => {
+    if (flushing.current) return;
+    flushing.current = true;
+    try {
+      for (const item of [...pendingRef.current]) {
+        const result = await deliver(item);
+        if (result === 'retry') break;
+        setPending((p) => p.filter((x) => x.clientId !== item.clientId));
+      }
+    } finally {
+      flushing.current = false;
+    }
+  }, [deliver]);
+
+  useEffect(() => {
+    if (connected) void flush();
+    const onOnline = () => void flush();
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [connected, flush]);
 
   async function send(e: FormEvent) {
     e.preventDefault();
     const body = text.trim();
     if (!body) return;
-    setSending(true);
     setError(null);
-    try {
-      const created = await api.sendMessage(matchId, clubId, body);
-      setRoom((r) => (r && !r.messages.some((m) => m.id === created.id) ? { ...r, messages: [...r.messages, created] } : r));
-      setText('');
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : t('common.error'));
-    } finally {
-      setSending(false);
-    }
+    setText('');
+    const item: Pending = { clientId: newClientId(), body, createdAt: new Date().toISOString() };
+    setPending((p) => [...p, item]);
+    const result = await deliver(item);
+    if (result !== 'retry') setPending((p) => p.filter((x) => x.clientId !== item.clientId));
   }
 
   const hour = (d: string) => new Date(d).toLocaleTimeString(locale === 'fr' ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -396,7 +476,7 @@ function Chat({ messages, matchId, clubId, connected, setRoom }: ChatProps) {
       {!connected && <p className="text-xs text-danger">{t('chat.reconnecting')}</p>}
 
       <ol ref={list} className="flex max-h-[50vh] min-h-32 flex-col gap-2 overflow-y-auto rounded-2xl bg-night-2 p-3" aria-live="polite">
-        {messages.length === 0 && <li className="m-auto text-sm text-muted">{t('chat.empty')}</li>}
+        {messages.length === 0 && pending.length === 0 && <li className="m-auto text-sm text-muted">{t('chat.empty')}</li>}
         {messages.map((m) => (
           <li key={m.id} className="flex gap-2">
             <Avatar name={m.author.name} image={m.author.image} size={28} />
@@ -408,6 +488,15 @@ function Chat({ messages, matchId, clubId, connected, setRoom }: ChatProps) {
                 </time>
               </div>
               <p className="text-sm break-words whitespace-pre-wrap">{m.body}</p>
+            </div>
+          </li>
+        ))}
+        {pending.map((p) => (
+          <li key={p.clientId} className="flex gap-2 opacity-60">
+            <span className="size-7 shrink-0" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <span className="text-xs text-muted">⏳ {t('chat.pending')}</span>
+              <p className="text-sm break-words whitespace-pre-wrap">{p.body}</p>
             </div>
           </li>
         ))}
@@ -432,7 +521,7 @@ function Chat({ messages, matchId, clubId, connected, setRoom }: ChatProps) {
           placeholder={t('chat.placeholder')}
           className="max-h-32 min-h-12 flex-1 resize-none rounded-xl border border-line bg-night-2 px-3 py-3 text-base text-white placeholder:text-muted focus:border-sky focus:outline-none"
         />
-        <button type="submit" disabled={sending || !text.trim()} className="h-12 rounded-full bg-brand px-4 font-semibold disabled:opacity-50">
+        <button type="submit" disabled={!text.trim()} className="h-12 rounded-full bg-brand px-4 font-semibold disabled:opacity-50">
           {t('chat.send')}
         </button>
       </form>
