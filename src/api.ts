@@ -75,6 +75,40 @@ export interface PostComment {
   canDelete: boolean;
 }
 
+export type AttendanceStatus = 'going' | 'at_stadium';
+
+export interface Attendee {
+  status: AttendanceStatus;
+  user: Author;
+}
+
+export interface Meetup {
+  id: string;
+  placeName: string;
+  lat: number | null;
+  lng: number | null;
+  meetAt: string;
+  createdBy: { id: string; name: string };
+  votes: number;
+  votedByMe: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  body: string;
+  createdAt: string;
+  author: Author;
+}
+
+export interface MatchRoom {
+  match: { id: string; kickoffAt: string; isMatchDay: boolean };
+  goingCount: number;
+  viewer: { signedIn: boolean; isMember: boolean; isModerator: boolean; attendance: AttendanceStatus | null };
+  attendees: Attendee[];
+  meetups: Meetup[];
+  messages: ChatMessage[];
+}
+
 export interface AppConfig {
   auth: { google: boolean; magicLink: boolean };
   uploads: { images: boolean };
@@ -147,6 +181,19 @@ export const api = {
   setReaction: (postId: string, on: boolean) => requestEmpty(on ? 'PUT' : 'DELETE', `/api/posts/${postId}/reaction`),
   comments: (postId: string) => request<PostComment[]>('GET', `/api/posts/${postId}/comments`),
   addComment: (postId: string, body: string) => request<PostComment>('POST', `/api/posts/${postId}/comments`, { body }),
+  room: (matchId: string, clubId: string) => request<MatchRoom>('GET', `/api/matches/${matchId}/room?clubId=${clubId}`),
+  setAttendance: (matchId: string, clubId: string, status: AttendanceStatus | null) =>
+    status
+      ? request<Attendee[]>('PUT', `/api/matches/${matchId}/attendance`, { clubId, status })
+      : request<Attendee[]>('DELETE', `/api/matches/${matchId}/attendance`, { clubId }),
+  meetups: (matchId: string, clubId: string) => request<Meetup[]>('GET', `/api/matches/${matchId}/meetups?clubId=${clubId}`),
+  createMeetup: (matchId: string, clubId: string, placeName: string, meetAt: string) =>
+    request<Meetup[]>('POST', `/api/matches/${matchId}/meetups`, { clubId, placeName, meetAt }),
+  voteMeetup: (matchId: string, clubId: string, meetupId: string, on: boolean) =>
+    request<Meetup[]>(on ? 'PUT' : 'DELETE', `/api/matches/${matchId}/meetups/${meetupId}/vote`, { clubId }),
+  sendMessage: (matchId: string, clubId: string, body: string) =>
+    request<ChatMessage>('POST', `/api/matches/${matchId}/messages`, { clubId, body }),
+
   deleteComment: (postId: string, commentId: string) =>
     requestEmpty('DELETE', `/api/posts/${postId}/comments/${commentId}`),
 };

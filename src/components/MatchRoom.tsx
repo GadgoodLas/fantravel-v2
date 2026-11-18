@@ -1,0 +1,442 @@
+// Onglet « Match » : présence, point de rendez-vous, présents et salon en direct.
+// Réservé aux membres du club ; les autres voient le match et le nombre de présents.
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { api, ApiError, type Attendee, type AttendanceStatus, type ChatMessage, type MatchRoom as Room, type Meetup, type NextMatch } from '../api';
+import { useI18n } from '../i18n';
+import { getSocket } from '../lib/socket';
+import { Avatar } from './Avatar';
+import { MatchCard } from './MatchCard';
+
+const MESSAGE_MAX = 300;
+
+interface Props {
+  clubId: string;
+  clubName: string;
+  next: NextMatch | null | undefined;
+  refreshKey: string;
+  onRequestLogin: () => void;
+}
+
+export function MatchRoom({ clubId, clubName, next, refreshKey, onRequestLogin }: Props) {
+  const { t } = useI18n();
+  const [room, setRoom] = useState<Room | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const matchId = next?.id ?? null;
+
+  const load = useCallback(() => {
+    if (!matchId) return;
+    api
+      .room(matchId, clubId)
+      .then((r) => {
+        setRoom(r);
+        setError(null);
+      })
+      .catch(() => setError(t('common.error')));
+  }, [matchId, clubId, t]);
+
+  useEffect(() => {
+    setRoom(null);
+    load();
+  }, [load, refreshKey]);
+
+  if (next === undefined) return <div className="h-48 animate-pulse rounded-2xl bg-night-2" aria-hidden="true" />;
+  if (next === null) return <p className="py-10 text-center text-muted">{t('match.none')}</p>;
+
+  const going = room?.goingCount ?? 0;
+  const goingText = going === 0 ? t('room.going.zero') : going === 1 ? t('room.going.one') : t('room.going.many', { n: going });
+
+  return (
+    <div className="flex flex-col gap-5">
+      <MatchCard match={next} />
+      <p className="-mt-2 text-center text-sm text-muted">{goingText}</p>
+      {error && <p className="text-center text-sm text-danger">{error}</p>}
+
+      {room && !room.viewer.isMember && (
+        <div className="rounded-2xl border border-line p-5 text-center">
+          <p className="text-sm text-muted">{t('room.membersOnly', { club: clubName })}</p>
+          {!room.viewer.signedIn && (
+            <button type="button" onClick={onRequestLogin} className="mt-3 h-11 rounded-full bg-brand px-5 font-semibold">
+              {t('room.signin')}
+            </button>
+          )}
+        </div>
+      )}
+
+      {room && room.viewer.isMember && matchId && (
+        <MemberRoom key={`${matchId}:${clubId}`} room={room} matchId={matchId} clubId={clubId} setRoom={setRoom} />
+      )}
+    </div>
+  );
+}
+
+// ---------- Partie réservée aux membres ----------
+
+interface MemberRoomProps {
+  room: Room;
+  matchId: string;
+  clubId: string;
+  setRoom: (update: (room: Room | null) => Room | null) => void;
+}
+
+function MemberRoom({ room, matchId, clubId, setRoom }: MemberRoomProps) {
+  const [connected, setConnected] = useState(true);
+
+  // Temps réel : rejoindre le salon, écouter messages, présences et rendez-vous.
+  useEffect(() => {
+    const socket = getSocket();
+    const join = () => socket.emit('room:join', { matchId, clubId }, (r: { ok: boolean }) => setConnected(r.ok));
+
+    const onMessage = (m: ChatMessage) =>
+      setRoom((r) => (r && !r.messages.some((x) => x.id === m.id) ? { ...r, messages: [...r.messages, m] } : r));
+    const onAttendance = (list: Attendee[]) => setRoom((r) => (r ? { ...r, attendees: list, goingCount: list.length } : r));
+    const onMeetups = () => {
+      api
+        .meetups(matchId, clubId)
+        .then((meetups) => setRoom((r) => (r ? { ...r, meetups } : r)))
+        .catch(() => undefined);
+    };
+    const onDisconnect = () => setConnected(false);
+
+    socket.on('connect', join);
+    socket.on('disconnect', onDisconnect);
+    socket.on('message:new', onMessage);
+    socket.on('attendance:update', onAttendance);
+    socket.on('meetup:update', onMeetups);
+    if (socket.connected) join();
+    else socket.connect();
+
+    return () => {
+      socket.emit('room:leave');
+      socket.off('connect', join);
+      socket.off('disconnect', onDisconnect);
+      socket.off('message:new', onMessage);
+      socket.off('attendance:update', onAttendance);
+      socket.off('meetup:update', onMeetups);
+    };
+  }, [matchId, clubId, setRoom]);
+
+  return (
+    <>
+      <AttendanceButtons room={room} matchId={matchId} clubId={clubId} setRoom={setRoom} />
+      <Meetups room={room} matchId={matchId} clubId={clubId} setRoom={setRoom} />
+      <Attendees attendees={room.attendees} />
+      <Chat messages={room.messages} matchId={matchId} clubId={clubId} connected={connected} setRoom={setRoom} />
+    </>
+  );
+}
+
+function AttendanceButtons({ room, matchId, clubId, setRoom }: MemberRoomProps) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const current = room.viewer.attendance;
+
+  async function set(status: AttendanceStatus | null) {
+    setBusy(true);
+    try {
+      const list = await api.setAttendance(matchId, clubId, status);
+      setRoom((r) => (r ? { ...r, attendees: list, goingCount: list.length, viewer: { ...r.viewer, attendance: status } } : r));
+    } catch (err) {
+      window.alert(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <button
+        type="button"
+        disabled={busy}
+        aria-pressed={current !== null}
+        onClick={() => set(current === null ? 'going' : null)}
+        className={`h-14 w-full rounded-full text-lg font-bold disabled:opacity-60 ${
+          current === null ? 'bg-brand active:bg-brand-strong' : 'border border-brand bg-brand/15 text-sky'
+        }`}
+      >
+        {current === null ? t('match.going') : current === 'going' ? t('match.goingActive') : t('match.atStadiumActive')}
+      </button>
+      {room.match.isMatchDay && current !== 'at_stadium' && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => set('at_stadium')}
+          className="h-12 w-full rounded-full border border-line font-semibold disabled:opacity-60"
+        >
+          🏟️ {t('match.atStadium')}
+        </button>
+      )}
+      {current !== null && (
+        <button type="button" disabled={busy} onClick={() => set(null)} className="h-10 text-sm text-muted">
+          {t('match.cancel')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ---------- Point de rendez-vous ----------
+
+function toLocalInput(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function Meetups({ room, matchId, clubId, setRoom }: MemberRoomProps) {
+  const { t, locale } = useI18n();
+  const [formOpen, setFormOpen] = useState(false);
+  const [place, setPlace] = useState('');
+  const kickoff = new Date(room.match.kickoffAt);
+  const [when, setWhen] = useState(() => toLocalInput(new Date(kickoff.getTime() - 2 * 3_600_000)));
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const timeFmt = (d: string) =>
+    new Date(d).toLocaleString(locale === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+  async function vote(m: Meetup) {
+    const on = !m.votedByMe;
+    setRoom((r) =>
+      r ? { ...r, meetups: r.meetups.map((x) => (x.id === m.id ? { ...x, votedByMe: on, votes: x.votes + (on ? 1 : -1) } : x)) } : r,
+    );
+    try {
+      const meetups = await api.voteMeetup(matchId, clubId, m.id, on);
+      setRoom((r) => (r ? { ...r, meetups } : r));
+    } catch {
+      setRoom((r) => (r ? { ...r, meetups: r.meetups.map((x) => (x.id === m.id ? m : x)) } : r));
+    }
+  }
+
+  async function propose(e: FormEvent) {
+    e.preventDefault();
+    if (!place.trim() || !when) return;
+    setSending(true);
+    setError(null);
+    try {
+      const meetups = await api.createMeetup(matchId, clubId, place.trim(), new Date(when).toISOString());
+      setRoom((r) => (r ? { ...r, meetups } : r));
+      setPlace('');
+      setFormOpen(false);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const votesText = (n: number) => (n === 0 ? t('meetup.votes.zero') : n === 1 ? t('meetup.votes.one') : t('meetup.votes.many', { n }));
+
+  return (
+    <section aria-labelledby="meetups-title" className="flex flex-col gap-2">
+      <h2 id="meetups-title" className="text-sm font-semibold tracking-wide text-muted uppercase">
+        {t('meetup.title')}
+      </h2>
+
+      {room.meetups.length === 0 && (
+        <p className="rounded-2xl bg-night-2 p-4 text-sm text-muted">
+          {room.viewer.isModerator ? t('meetup.noneModerator') : t('meetup.none')}
+        </p>
+      )}
+
+      {room.meetups.map((m) => (
+        <article key={m.id} className="rounded-2xl border border-brand/40 bg-brand/10 p-4">
+          <p className="text-lg font-bold break-words">📍 {m.placeName}</p>
+          <p className="mt-1 text-base first-letter:uppercase">{timeFmt(m.meetAt)}</p>
+          <p className="mt-1 text-xs text-muted">{t('meetup.by', { name: m.createdBy.name || '—' })}</p>
+          <div className="mt-3 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => vote(m)}
+              aria-pressed={m.votedByMe}
+              className={`h-10 rounded-full px-4 text-sm font-semibold ${m.votedByMe ? 'bg-brand' : 'border border-line'}`}
+            >
+              {m.votedByMe ? '✓ ' : ''}
+              {t('meetup.ok')}
+            </button>
+            <span className="text-sm text-muted">{votesText(m.votes)}</span>
+            <a
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                m.lat !== null && m.lng !== null ? `${m.lat},${m.lng}` : m.placeName,
+              )}`}
+              target="_blank"
+              rel="noreferrer"
+              className="ml-auto text-sm text-sky"
+            >
+              {t('meetup.directions')}
+            </a>
+          </div>
+        </article>
+      ))}
+
+      {room.viewer.isModerator && !formOpen && (
+        <button type="button" onClick={() => setFormOpen(true)} className="h-11 rounded-full border border-line text-sm font-medium">
+          + {t('meetup.propose')}
+        </button>
+      )}
+
+      {room.viewer.isModerator && formOpen && (
+        <form onSubmit={propose} className="flex flex-col gap-2 rounded-2xl bg-night-2 p-4">
+          <label htmlFor="meetup-place" className="text-sm font-medium">
+            {t('meetup.place')}
+          </label>
+          <input
+            id="meetup-place"
+            maxLength={120}
+            required
+            value={place}
+            onChange={(e) => setPlace(e.target.value)}
+            placeholder={t('meetup.placePlaceholder')}
+            className="h-12 rounded-xl border border-line bg-night px-3 text-base text-white placeholder:text-muted focus:border-sky focus:outline-none"
+          />
+          <label htmlFor="meetup-time" className="text-sm font-medium">
+            {t('meetup.time')}
+          </label>
+          <input
+            id="meetup-time"
+            type="datetime-local"
+            required
+            value={when}
+            max={toLocalInput(kickoff)}
+            onChange={(e) => setWhen(e.target.value)}
+            className="h-12 rounded-xl border border-line bg-night px-3 text-base text-white [color-scheme:dark] focus:border-sky focus:outline-none"
+          />
+          {error && <p className="text-sm text-danger">{error}</p>}
+          <div className="mt-1 flex gap-2">
+            <button type="button" onClick={() => setFormOpen(false)} className="h-11 flex-1 rounded-full border border-line text-sm">
+              {t('common.close')}
+            </button>
+            <button type="submit" disabled={sending} className="h-11 flex-1 rounded-full bg-brand text-sm font-semibold disabled:opacity-60">
+              {t('meetup.submit')}
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}
+
+// ---------- Présents ----------
+
+function Attendees({ attendees }: { attendees: Attendee[] }) {
+  const { t } = useI18n();
+  return (
+    <section aria-labelledby="attendees-title">
+      <h2 id="attendees-title" className="mb-2 text-sm font-semibold tracking-wide text-muted uppercase">
+        {t('attendees.title')} ({attendees.length})
+      </h2>
+      {attendees.length === 0 ? (
+        <p className="text-sm text-muted">{t('attendees.none')}</p>
+      ) : (
+        <ul className="flex gap-3 overflow-x-auto pb-1">
+          {attendees.map((a) => (
+            <li key={a.user.id} className="flex w-16 shrink-0 flex-col items-center gap-1 text-center">
+              <span className="relative">
+                <Avatar name={a.user.name} image={a.user.image} size={44} />
+                {a.status === 'at_stadium' && (
+                  <span className="absolute -right-1 -bottom-1 text-base" title={t('attendees.atStadium')} aria-label={t('attendees.atStadium')}>
+                    🏟️
+                  </span>
+                )}
+              </span>
+              <span className="w-full truncate text-xs">{a.user.name || '—'}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+// ---------- Salon ----------
+
+interface ChatProps {
+  messages: ChatMessage[];
+  matchId: string;
+  clubId: string;
+  connected: boolean;
+  setRoom: (update: (room: Room | null) => Room | null) => void;
+}
+
+function Chat({ messages, matchId, clubId, connected, setRoom }: ChatProps) {
+  const { t, locale } = useI18n();
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const list = useRef<HTMLOListElement>(null);
+
+  // Reste collé en bas quand un message arrive.
+  useEffect(() => {
+    list.current?.scrollTo({ top: list.current.scrollHeight });
+  }, [messages.length]);
+
+  async function send(e: FormEvent) {
+    e.preventDefault();
+    const body = text.trim();
+    if (!body) return;
+    setSending(true);
+    setError(null);
+    try {
+      const created = await api.sendMessage(matchId, clubId, body);
+      setRoom((r) => (r && !r.messages.some((m) => m.id === created.id) ? { ...r, messages: [...r.messages, created] } : r));
+      setText('');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('common.error'));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const hour = (d: string) => new Date(d).toLocaleTimeString(locale === 'fr' ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
+
+  return (
+    <section aria-labelledby="chat-title" className="flex flex-col gap-2">
+      <h2 id="chat-title" className="text-sm font-semibold tracking-wide text-muted uppercase">
+        {t('chat.title')}
+      </h2>
+      {!connected && <p className="text-xs text-danger">{t('chat.reconnecting')}</p>}
+
+      <ol ref={list} className="flex max-h-[50vh] min-h-32 flex-col gap-2 overflow-y-auto rounded-2xl bg-night-2 p-3" aria-live="polite">
+        {messages.length === 0 && <li className="m-auto text-sm text-muted">{t('chat.empty')}</li>}
+        {messages.map((m) => (
+          <li key={m.id} className="flex gap-2">
+            <Avatar name={m.author.name} image={m.author.image} size={28} />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline gap-2">
+                <span className="truncate text-xs font-semibold">{m.author.name || '—'}</span>
+                <time dateTime={m.createdAt} className="shrink-0 text-xs text-muted">
+                  {hour(m.createdAt)}
+                </time>
+              </div>
+              <p className="text-sm break-words whitespace-pre-wrap">{m.body}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+
+      <form onSubmit={send} className="flex items-end gap-2">
+        <label htmlFor="chat-input" className="sr-only">
+          {t('chat.placeholder')}
+        </label>
+        <textarea
+          id="chat-input"
+          rows={1}
+          maxLength={MESSAGE_MAX}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              e.currentTarget.form?.requestSubmit();
+            }
+          }}
+          placeholder={t('chat.placeholder')}
+          className="max-h-32 min-h-12 flex-1 resize-none rounded-xl border border-line bg-night-2 px-3 py-3 text-base text-white placeholder:text-muted focus:border-sky focus:outline-none"
+        />
+        <button type="submit" disabled={sending || !text.trim()} className="h-12 rounded-full bg-brand px-4 font-semibold disabled:opacity-50">
+          {t('chat.send')}
+        </button>
+      </form>
+      {error && <p className="text-sm text-danger">{error}</p>}
+    </section>
+  );
+}

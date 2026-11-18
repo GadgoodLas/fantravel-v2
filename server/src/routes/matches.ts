@@ -1,0 +1,270 @@
+// Page match : présence (« J'y vais » / « Je suis au stade »), points de rendez-vous, salon.
+// Tout est par couple (match, club) et réservé aux membres du club : un rendez-vous
+// lisible par les supporters adverses serait un risque. Seul le nombre de présents est public.
+import { Router, type Request, type Response } from 'express';
+import { and, asc, count, desc, eq, isNull, sql } from 'drizzle-orm';
+import { db } from '../db/client';
+import { attendance, clubMember, meetup, meetupVote, message, user } from '../db/schema';
+import { currentSession, optionalSession, requireAuth } from '../middleware/requireAuth';
+import { emitToRoom } from '../realtime';
+import { isActiveModerator, isMatchDay, matchForClub, membershipOf } from '../services/matchRoom';
+import { isUuid } from '../utils/ids';
+import { cleanBody } from './posts';
+
+export const MESSAGE_MAX_LENGTH = 300;
+export const PLACE_MAX_LENGTH = 120;
+const HISTORY = 50;
+
+export const matchesRouter = Router();
+
+const lastMessage = new Map<string, number>();
+
+// Paramètres communs : /api/matches/:matchId/... avec ?clubId= (lecture) ou { clubId } (écriture).
+function ids(req: Request) {
+  const matchId = req.params.matchId;
+  const clubId = (req.query.clubId ?? (req.body as { clubId?: unknown } | undefined)?.clubId) as unknown;
+  return isUuid(matchId) && isUuid(clubId) ? { matchId, clubId } : null;
+}
+
+async function attendees(matchId: string, clubId: string) {
+  return db
+    .select({ status: attendance.status, user: { id: user.id, name: user.name, image: user.image } })
+    .from(attendance)
+    .innerJoin(user, eq(attendance.userId, user.id))
+    .innerJoin(clubMember, and(eq(clubMember.userId, attendance.userId), eq(clubMember.clubId, clubId)))
+    .where(eq(attendance.matchId, matchId))
+    .orderBy(desc(attendance.updatedAt));
+}
+
+async function meetups(matchId: string, clubId: string, viewerId: string) {
+  return db
+    .select({
+      id: meetup.id,
+      placeName: meetup.placeName,
+      lat: meetup.lat,
+      lng: meetup.lng,
+      meetAt: meetup.meetAt,
+      createdBy: { id: user.id, name: user.name },
+      votes: sql<number>`(select count(*)::int from ${meetupVote} where ${meetupVote.meetupId} = ${meetup.id})`,
+      votedByMe: sql<boolean>`exists(select 1 from ${meetupVote} where ${meetupVote.meetupId} = ${meetup.id} and ${meetupVote.userId} = ${viewerId})`,
+    })
+    .from(meetup)
+    .innerJoin(user, eq(meetup.createdBy, user.id))
+    .where(and(eq(meetup.matchId, matchId), eq(meetup.clubId, clubId)))
+    .orderBy(asc(meetup.meetAt));
+}
+
+// GET /api/matches/:matchId/room?clubId=… — tout l'état du salon pour ce supporter.
+matchesRouter.get('/:matchId/room', async (req, res) => {
+  const p = ids(req);
+  if (!p) {
+    res.status(404).json({ error: 'Salon introuvable.' });
+    return;
+  }
+  const m = await matchForClub(p.matchId, p.clubId);
+  if (!m) {
+    res.status(404).json({ error: 'Salon introuvable.' });
+    return;
+  }
+
+  const viewer = await optionalSession(req);
+  const viewerId = viewer?.user.id ?? null;
+  const membership = viewerId ? await membershipOf(viewerId, p.clubId) : null;
+
+  const [{ value: goingCount }] = await db
+    .select({ value: count() })
+    .from(attendance)
+    .innerJoin(clubMember, and(eq(clubMember.userId, attendance.userId), eq(clubMember.clubId, p.clubId)))
+    .where(eq(attendance.matchId, p.matchId));
+
+  const base = {
+    match: { id: m.id, kickoffAt: m.kickoffAt, isMatchDay: isMatchDay(m.kickoffAt) },
+    goingCount,
+    viewer: {
+      signedIn: Boolean(viewerId),
+      isMember: Boolean(membership),
+      isModerator: isActiveModerator(membership),
+      attendance: null as 'going' | 'at_stadium' | null,
+    },
+  };
+
+  if (!viewerId || !membership) {
+    res.json({ ...base, attendees: [], meetups: [], messages: [] });
+    return;
+  }
+
+  const [people, points, recent] = await Promise.all([
+    attendees(p.matchId, p.clubId),
+    meetups(p.matchId, p.clubId, viewerId),
+    db
+      .select({ id: message.id, body: message.body, createdAt: message.createdAt, author: { id: user.id, name: user.name, image: user.image } })
+      .from(message)
+      .innerJoin(user, eq(message.authorId, user.id))
+      .where(and(eq(message.matchId, p.matchId), eq(message.clubId, p.clubId), isNull(message.deletedAt)))
+      .orderBy(desc(message.createdAt))
+      .limit(HISTORY),
+  ]);
+
+  base.viewer.attendance = people.find((a) => a.user.id === viewerId)?.status ?? null;
+  res.json({ ...base, attendees: people, meetups: points, messages: recent.reverse() });
+});
+
+// PUT /api/matches/:matchId/attendance { clubId, status: 'going' | 'at_stadium' } ; DELETE pour annuler.
+matchesRouter.put('/:matchId/attendance', requireAuth, async (req, res) => {
+  const { user: me } = currentSession(res);
+  const p = ids(req);
+  const status = (req.body ?? {}).status as unknown;
+  if (!p || (status !== 'going' && status !== 'at_stadium')) {
+    res.status(400).json({ error: 'Requête invalide.' });
+    return;
+  }
+  const m = await matchForClub(p.matchId, p.clubId);
+  if (!m) {
+    res.status(404).json({ error: 'Salon introuvable.' });
+    return;
+  }
+  if (!(await membershipOf(me.id, p.clubId))) {
+    res.status(403).json({ error: 'Réservé aux membres du club.' });
+    return;
+  }
+  if (status === 'at_stadium' && !isMatchDay(m.kickoffAt)) {
+    res.status(400).json({ error: '« Je suis au stade » n’est possible que le jour du match.' });
+    return;
+  }
+
+  await db
+    .insert(attendance)
+    .values({ userId: me.id, matchId: p.matchId, status })
+    .onConflictDoUpdate({ target: [attendance.userId, attendance.matchId], set: { status, updatedAt: new Date() } });
+
+  const list = await attendees(p.matchId, p.clubId);
+  emitToRoom(p.matchId, p.clubId, 'attendance:update', list);
+  res.json(list);
+});
+
+matchesRouter.delete('/:matchId/attendance', requireAuth, async (req, res) => {
+  const { user: me } = currentSession(res);
+  const p = ids(req);
+  if (!p) {
+    res.status(400).json({ error: 'Requête invalide.' });
+    return;
+  }
+  await db.delete(attendance).where(and(eq(attendance.userId, me.id), eq(attendance.matchId, p.matchId)));
+  const list = await attendees(p.matchId, p.clubId);
+  emitToRoom(p.matchId, p.clubId, 'attendance:update', list);
+  res.json(list);
+});
+
+// POST /api/matches/:matchId/meetups { clubId, placeName, meetAt, lat?, lng? } — modérateurs vérifiés uniquement.
+matchesRouter.post('/:matchId/meetups', requireAuth, async (req, res) => {
+  const { user: me } = currentSession(res);
+  const p = ids(req);
+  const input = (req.body ?? {}) as { placeName?: unknown; meetAt?: unknown; lat?: unknown; lng?: unknown };
+  const placeName = cleanBody(input.placeName, PLACE_MAX_LENGTH);
+  const meetAt = typeof input.meetAt === 'string' ? new Date(input.meetAt) : null;
+  const lat = typeof input.lat === 'number' && Math.abs(input.lat) <= 90 ? input.lat : null;
+  const lng = typeof input.lng === 'number' && Math.abs(input.lng) <= 180 ? input.lng : null;
+  if (!p || !placeName || !meetAt || Number.isNaN(meetAt.getTime())) {
+    res.status(400).json({ error: 'Indique un lieu et une heure.' });
+    return;
+  }
+  const m = await matchForClub(p.matchId, p.clubId);
+  if (!m) {
+    res.status(404).json({ error: 'Salon introuvable.' });
+    return;
+  }
+  if (!isActiveModerator(await membershipOf(me.id, p.clubId))) {
+    res.status(403).json({ error: 'Seul un modérateur vérifié du club peut proposer un rendez-vous.' });
+    return;
+  }
+  // Le rendez-vous doit tomber entre 2 jours avant et l'heure du coup d'envoi.
+  const kickoff = m.kickoffAt.getTime();
+  if (meetAt.getTime() > kickoff || meetAt.getTime() < kickoff - 48 * 3_600_000) {
+    res.status(400).json({ error: 'Le rendez-vous doit être fixé avant le coup d’envoi (48 h max avant).' });
+    return;
+  }
+
+  await db.insert(meetup).values({ matchId: p.matchId, clubId: p.clubId, createdBy: me.id, placeName, meetAt, lat, lng });
+  const list = await meetups(p.matchId, p.clubId, me.id);
+  emitToRoom(p.matchId, p.clubId, 'meetup:update', null);
+  res.status(201).json(list);
+});
+
+// PUT / DELETE /api/matches/:matchId/meetups/:meetupId/vote { clubId } — « OK » des membres.
+async function vote(req: Request, res: Response, on: boolean) {
+  const { user: me } = currentSession(res);
+  const p = ids(req);
+  const meetupId = req.params.meetupId;
+  if (!p || !isUuid(meetupId)) {
+    res.status(400).json({ error: 'Requête invalide.' });
+    return;
+  }
+  const [target] = await db
+    .select({ id: meetup.id })
+    .from(meetup)
+    .where(and(eq(meetup.id, meetupId), eq(meetup.matchId, p.matchId), eq(meetup.clubId, p.clubId)))
+    .limit(1);
+  if (!target) {
+    res.status(404).json({ error: 'Rendez-vous introuvable.' });
+    return;
+  }
+  if (!(await membershipOf(me.id, p.clubId))) {
+    res.status(403).json({ error: 'Réservé aux membres du club.' });
+    return;
+  }
+  if (on) await db.insert(meetupVote).values({ meetupId, userId: me.id }).onConflictDoNothing();
+  else await db.delete(meetupVote).where(and(eq(meetupVote.meetupId, meetupId), eq(meetupVote.userId, me.id)));
+
+  emitToRoom(p.matchId, p.clubId, 'meetup:update', null);
+  res.json(await meetups(p.matchId, p.clubId, me.id));
+}
+matchesRouter.put('/:matchId/meetups/:meetupId/vote', requireAuth, (req, res) => vote(req, res, true));
+matchesRouter.delete('/:matchId/meetups/:meetupId/vote', requireAuth, (req, res) => vote(req, res, false));
+
+// GET /api/matches/:matchId/meetups?clubId= — liste à jour (rechargée après un « meetup:update »).
+matchesRouter.get('/:matchId/meetups', requireAuth, async (req, res) => {
+  const { user: me } = currentSession(res);
+  const p = ids(req);
+  if (!p) {
+    res.status(400).json({ error: 'Requête invalide.' });
+    return;
+  }
+  if (!(await membershipOf(me.id, p.clubId))) {
+    res.status(403).json({ error: 'Réservé aux membres du club.' });
+    return;
+  }
+  res.json(await meetups(p.matchId, p.clubId, me.id));
+});
+
+// POST /api/matches/:matchId/messages { clubId, body } — écrire dans le salon (membres du club).
+matchesRouter.post('/:matchId/messages', requireAuth, async (req, res) => {
+  const { user: me } = currentSession(res);
+  const p = ids(req);
+  const body = cleanBody((req.body ?? {}).body, MESSAGE_MAX_LENGTH);
+  if (!p || !body) {
+    res.status(400).json({ error: `Message entre 1 et ${MESSAGE_MAX_LENGTH} caractères.` });
+    return;
+  }
+  if (!(await matchForClub(p.matchId, p.clubId))) {
+    res.status(404).json({ error: 'Salon introuvable.' });
+    return;
+  }
+  if (!(await membershipOf(me.id, p.clubId))) {
+    res.status(403).json({ error: 'Réservé aux membres du club.' });
+    return;
+  }
+  const now = Date.now();
+  if (now - (lastMessage.get(me.id) ?? 0) < 1_000) {
+    res.status(429).json({ error: 'Doucement : un message par seconde.' });
+    return;
+  }
+  lastMessage.set(me.id, now);
+
+  const [created] = await db
+    .insert(message)
+    .values({ matchId: p.matchId, clubId: p.clubId, authorId: me.id, body })
+    .returning({ id: message.id, createdAt: message.createdAt });
+  const payload = { id: created.id, body, createdAt: created.createdAt, author: { id: me.id, name: me.name, image: me.image ?? null } };
+  emitToRoom(p.matchId, p.clubId, 'message:new', payload);
+  res.status(201).json(payload);
+});

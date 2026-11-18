@@ -1,7 +1,7 @@
 # FanTravel v2
 
 Réseau social des supporters d'un même club, pensé pour le jour de match et les déplacements.
-Reconstruction pas à pas : voir le plan V1 (8 étapes). Ce dépôt en est à l'**étape 4 — Fil du club**.
+Reconstruction pas à pas : voir le plan V1 (8 étapes). Ce dépôt en est à l'**étape 5 — Page match en direct**.
 
 ## Prérequis
 
@@ -18,6 +18,7 @@ npm install
 cp .env.example .env          # puis complète les clés (Highlightly, Google)
 npm run auth:secret           # écrit un BETTER_AUTH_SECRET aléatoire dans .env
 npm run storage:setup         # crée le bucket des photos dans Supabase (une fois)
+npm run mod:grant -- ton@email.com   # te nomme modérateur vérifié de ton club (en attendant l'étape 8)
 npm run db:up                 # Postgres dans Docker
 npm run db:generate           # crée la migration à partir du schéma
 npm run db:migrate            # applique la migration
@@ -28,7 +29,11 @@ npm test                      # tests des parcours critiques
 
 Ces commandes sont écrites pour Git Bash. Sous PowerShell, remplace `cp` par `copy`. Docker Desktop doit être **ouvert** avant `npm run db:up`.
 
-**Étape 4 terminée quand :** deux comptes du même club voient les posts l'un de l'autre, réagissent ⚽ et
+**Étape 5 terminée quand :** sur deux téléphones du même club, un message du salon apparaît en moins
+d'une seconde et la liste des présents se met à jour ; un modérateur publie un rendez-vous et les membres
+votent « OK ».
+
+**Étape 4 (faite) :** deux comptes du même club voient les posts l'un de l'autre, réagissent ⚽ et
 commentent ; un compte d'un autre club peut lire mais pas écrire.
 
 **Étape 3 (faite) :** un nouvel utilisateur choisit son club, se connecte (ou passe), règle les
@@ -54,6 +59,8 @@ server/
     routes/clubs.ts   GET /api/clubs, GET /api/clubs/:id/next-match
     routes/me.ts      /api/me : profil, langue, adhésion au club (connexion requise)
     routes/posts.ts   fil du club : posts, réactions ⚽, commentaires
+    routes/matches.ts page match : présence, rendez-vous, votes, messages
+    realtime.ts       salons Socket.io (un par match × club, membres seulement)
     index.ts          serveur HTTP + Socket.io
   test/               tests des parcours critiques (vitest + supertest)
   scripts/import.ts   import Highlightly → Postgres
@@ -62,7 +69,7 @@ server/
 src/
   App.tsx             onboarding puis onglets ; synchronise le club local avec le compte
   i18n.tsx            textes FR / EN
-  components/         Onboarding, ClubPicker, LoginOptions, MainTabs, Feed, MatchCard, ProfileSheet
+  components/         Onboarding, ClubPicker, LoginOptions, MainTabs, Feed, MatchRoom, MatchCard, ProfileSheet
 public/icon.svg       icône FanTravel (reprise de la V1)
 ```
 
@@ -72,6 +79,7 @@ public/icon.svg       icône FanTravel (reprise de la V1)
 - Seul le serveur appelle l'API foot ; l'app ne lit que notre API.
 - Un test automatisé par parcours critique (`npm test`).
 - Fil du club : lecture libre ; poster, réagir et commenter réservés aux membres du club.
+- Page match : salon, présents et rendez-vous réservés aux membres du club (sécurité) ; seul le nombre de présents est public. Rendez-vous proposés par les modérateurs vérifiés.
 - Photos : réduites sur le téléphone (1600 px, WebP/JPEG, sans EXIF), vérifiées par le serveur, stockées dans Supabase.
 - Connexion : Google ou lien magique par email ; jamais de mot de passe ni de connexion simulée.
 - Source foot : Highlightly (API-Football écartée : son plan gratuit s'arrête à la saison 2024).

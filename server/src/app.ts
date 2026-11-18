@@ -8,6 +8,7 @@ import { isStorageConfigured } from './services/storage';
 import { clubsRouter } from './routes/clubs';
 import { meRouter } from './routes/me';
 import { clubPostsRouter, postsRouter } from './routes/posts';
+import { matchesRouter } from './routes/matches';
 
 // L'app Express sans `listen`, pour pouvoir la tester avec supertest.
 export function createApp() {
@@ -31,6 +32,7 @@ export function createApp() {
   app.use('/api/clubs/:clubId/posts', clubPostsRouter);
   app.use('/api/clubs', clubsRouter);
   app.use('/api/posts', postsRouter);
+  app.use('/api/matches', matchesRouter);
   app.use('/api/me', meRouter);
 
   // Erreurs : un message lisible côté app, le détail dans la console serveur.

@@ -7,6 +7,7 @@ import { Avatar } from './Avatar';
 import { ClubLogo } from './ClubLogo';
 import { Feed } from './Feed';
 import { MatchCard } from './MatchCard';
+import { MatchRoom } from './MatchRoom';
 import { ProfileSheet } from './ProfileSheet';
 
 type Tab = 'club' | 'match' | 'trip';
@@ -58,7 +59,15 @@ export function MainTabs({ clubId, me, signedIn, onChangeClub }: Props) {
             onRequestLogin={() => setProfileOpen(true)}
           />
         )}
-        {tab === 'match' && <MatchTab next={next} />}
+        {tab === 'match' && (
+          <MatchRoom
+            clubId={clubId}
+            clubName={club?.name ?? ''}
+            next={next}
+            refreshKey={`${me?.id ?? 'anon'}:${me?.clubs.map((c) => `${c.id}:${c.role}`).join(',') ?? ''}`}
+            onRequestLogin={() => setProfileOpen(true)}
+          />
+        )}
         {tab === 'trip' && <TripTab clubId={clubId} next={next} />}
       </main>
 
@@ -144,28 +153,6 @@ function ClubTab({ club, clubId, next, signedIn, refreshKey, onRequestLogin }: C
         refreshKey={refreshKey}
         onRequestLogin={onRequestLogin}
       />
-    </div>
-  );
-}
-
-function MatchTab({ next }: { next: NextMatch | null | undefined }) {
-  const { t } = useI18n();
-  return (
-    <div className="flex flex-col gap-5">
-      <NextMatchBlock next={next} />
-      {next && (
-        <button
-          type="button"
-          disabled
-          className="h-14 w-full rounded-full bg-brand text-lg font-bold opacity-50"
-          aria-describedby="match-soon"
-        >
-          {t('match.going')}
-        </button>
-      )}
-      <p id="match-soon" className="text-center text-sm text-muted">
-        {t('match.soon')}
-      </p>
     </div>
   );
 }

@@ -2,14 +2,12 @@ import 'dotenv/config';
 import { createServer } from 'node:http';
 import { Server } from 'socket.io';
 import { createApp } from './app';
+import { attachRealtime } from './realtime';
 
 const httpServer = createServer(createApp());
 
-// Temps réel : les salons de match (`match:{id}:club:{id}`) arrivent à l'étape 5.
-const io = new Server(httpServer);
-io.on('connection', (socket) => {
-  console.log(`socket connecté ${socket.id}`);
-});
+// Temps réel : salons de match (un par couple match × club), réservés aux membres.
+attachRealtime(new Server(httpServer));
 
 const port = Number(process.env.PORT ?? 3001);
 httpServer.listen(port, () => {

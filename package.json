@@ -19,6 +19,7 @@
     "probe:highlightly": "tsx server/scripts/probe-highlightly.ts",
     "auth:secret": "node server/scripts/auth-secret.mjs",
     "storage:setup": "tsx server/scripts/storage-setup.ts",
+    "mod:grant": "tsx server/scripts/mod-grant.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run"

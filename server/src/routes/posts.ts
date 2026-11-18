@@ -5,9 +5,10 @@ import { randomUUID } from 'node:crypto';
 import express, { Router, type Response } from 'express';
 import { and, desc, eq, gt, isNull, lt, sql } from 'drizzle-orm';
 import { db } from '../db/client';
-import { clubMember, post, postComment, postReaction, user } from '../db/schema';
+import { post, postComment, postReaction, user } from '../db/schema';
 import { currentSession, optionalSession, requireAuth } from '../middleware/requireAuth';
 import { isUuid } from '../utils/ids';
+import { isActiveModerator, membershipOf } from '../services/matchRoom';
 import {
   IMAGE_TYPES,
   isOwnImagePath,
@@ -40,18 +41,7 @@ export function cleanBody(value: unknown, max: number): string | null {
   return text;
 }
 
-async function membership(userId: string, clubId: string) {
-  const [row] = await db
-    .select({ role: clubMember.role, verifiedUntil: clubMember.verifiedUntil })
-    .from(clubMember)
-    .where(and(eq(clubMember.userId, userId), eq(clubMember.clubId, clubId)))
-    .limit(1);
-  return row ?? null;
-}
-
-function isActiveModerator(m: { role: string; verifiedUntil: Date | null } | null): boolean {
-  return Boolean(m && m.role === 'moderator' && m.verifiedUntil && m.verifiedUntil.getTime() > Date.now());
-}
+const membership = membershipOf;
 
 function forbidden(res: Response) {
   res.status(403).json({ error: 'Réservé aux membres du club.' });
