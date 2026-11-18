@@ -137,6 +137,7 @@ export interface MatchRoom {
 export interface AppConfig {
   auth: { google: boolean; magicLink: boolean };
   uploads: { images: boolean };
+  push: { publicKey: string | null };
 }
 
 export class ApiError extends Error {
@@ -199,6 +200,8 @@ export const api = {
   me: () => request<Me>('GET', '/api/me'),
   updateMe: (changes: { locale?: 'fr' | 'en'; homeCity?: string | null }) => request<Me>('PATCH', '/api/me', changes),
   joinClub: (clubId: string) => request<Me>('PUT', '/api/me/club', { clubId }),
+  subscribePush: (subscription: PushSubscriptionJSON) => requestEmpty('POST', '/api/me/push', subscription),
+  unsubscribePush: (endpoint: string) => requestEmpty('DELETE', '/api/me/push', { endpoint }),
 
   feed: (clubId: string, before?: string | null) =>
     request<FeedPage>('GET', `/api/clubs/${clubId}/posts${before ? `?before=${encodeURIComponent(before)}` : ''}`),

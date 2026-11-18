@@ -10,6 +10,8 @@ import { emitToRoom } from '../realtime';
 import { isActiveModerator, isMatchDay, matchForClub, membershipOf } from '../services/matchRoom';
 import { isUuid } from '../utils/ids';
 import { cleanBody } from './posts';
+import { inBackground } from '../services/background';
+import { notifyChatMessage, notifyMeetupCreated } from '../services/matchNotifications';
 
 export const MESSAGE_MAX_LENGTH = 300;
 export const PLACE_MAX_LENGTH = 120;
@@ -187,6 +189,8 @@ matchesRouter.post('/:matchId/meetups', requireAuth, async (req, res) => {
   await db.insert(meetup).values({ matchId: p.matchId, clubId: p.clubId, createdBy: me.id, placeName, meetAt, lat, lng });
   const list = await meetups(p.matchId, p.clubId, me.id);
   emitToRoom(p.matchId, p.clubId, 'meetup:update', null);
+  const { matchId, clubId } = p;
+  inBackground('Notification rendez-vous', () => notifyMeetupCreated({ matchId, clubId, createdBy: me.id, placeName, meetAt }));
   res.status(201).json(list);
 });
 
@@ -290,6 +294,10 @@ matchesRouter.post('/:matchId/messages', requireAuth, async (req, res) => {
   }
   const payload = { id: created.id, body, createdAt: created.createdAt, clientId, author };
   emitToRoom(p.matchId, p.clubId, 'message:new', payload);
+  const { matchId, clubId } = p;
+  inBackground('Notification salon', () =>
+    notifyChatMessage({ matchId, clubId, authorId: me.id, authorName: me.name || '—', body: body.slice(0, 120) }),
+  );
   res.status(201).json(payload);
 });
 

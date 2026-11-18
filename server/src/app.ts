@@ -5,6 +5,7 @@ import { auth } from './auth';
 import { db } from './db/client';
 import { isEmailConfigured } from './services/email';
 import { isStorageConfigured } from './services/storage';
+import { pushPublicKey } from './services/push';
 import { clubsRouter } from './routes/clubs';
 import { meRouter } from './routes/me';
 import { clubPostsRouter, postsRouter } from './routes/posts';
@@ -26,7 +27,11 @@ export function createApp() {
 
   // Moyens de connexion disponibles, pour que l'app n'affiche que ceux qui marchent.
   app.get('/api/config', (_req, res) => {
-    res.json({ auth: { google: true, magicLink: isEmailConfigured() }, uploads: { images: isStorageConfigured() } });
+    res.json({
+      auth: { google: true, magicLink: isEmailConfigured() },
+      uploads: { images: isStorageConfigured() },
+      push: { publicKey: pushPublicKey() },
+    });
   });
 
   app.use('/api/clubs/:clubId/posts', clubPostsRouter);

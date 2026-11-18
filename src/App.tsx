@@ -2,6 +2,7 @@
 // Le club choisi est gardé en local tant qu'on n'est pas connecté, puis enregistré
 // côté serveur (adhésion au club) dès la connexion.
 import { useCallback, useEffect, useState } from 'react';
+import { syncPush } from './lib/push';
 import { api, type ClubSummary, type Me } from './api';
 import { authClient } from './authClient';
 import { MainTabs } from './components/MainTabs';
@@ -39,6 +40,8 @@ function Shell() {
       .then((profile) => {
         setMe(profile);
         setLocale(profile.locale);
+        // Permission déjà donnée sur cet appareil : l'abonnement suit le compte connecté.
+        void syncPush();
       })
       .catch(() => setMe(null));
   }, [userId, setLocale]);

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { and, eq, ne } from 'drizzle-orm';
 import { db } from '../db/client';
-import { club, clubMember, user as userTable } from '../db/schema';
+import { club, clubMember, pushSubscription, user as userTable } from '../db/schema';
 import { currentSession, requireAuth } from '../middleware/requireAuth';
 import { isUuid } from '../utils/ids';
 
@@ -96,4 +96,36 @@ meRouter.put('/club', async (req, res) => {
   });
 
   res.json(await loadProfile(user.id));
+});
+
+// POST /api/me/push — enregistre l'abonnement aux notifications de cet appareil.
+// Corps : l'objet PushSubscription du navigateur ({ endpoint, keys: { p256dh, auth } }).
+meRouter.post('/push', async (req, res) => {
+  const { user } = currentSession(res);
+  const sub = (req.body ?? {}) as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } };
+  const endpoint = typeof sub.endpoint === 'string' && sub.endpoint.startsWith('https://') && sub.endpoint.length <= 1000 ? sub.endpoint : null;
+  const p256dh = typeof sub.keys?.p256dh === 'string' && sub.keys.p256dh.length <= 200 ? sub.keys.p256dh : null;
+  const authKey = typeof sub.keys?.auth === 'string' && sub.keys.auth.length <= 100 ? sub.keys.auth : null;
+  if (!endpoint || !p256dh || !authKey) {
+    res.status(400).json({ error: 'Abonnement invalide.' });
+    return;
+  }
+  // Un appareil = un abonnement ; s'il change de compte, il suit le compte connecté.
+  await db
+    .insert(pushSubscription)
+    .values({ userId: user.id, endpoint, p256dh, auth: authKey })
+    .onConflictDoUpdate({ target: pushSubscription.endpoint, set: { userId: user.id, p256dh, auth: authKey } });
+  res.status(204).end();
+});
+
+// DELETE /api/me/push { endpoint } — désabonne cet appareil (déconnexion, notifications coupées).
+meRouter.delete('/push', async (req, res) => {
+  const { user } = currentSession(res);
+  const endpoint = (req.body ?? {}).endpoint as unknown;
+  if (typeof endpoint !== 'string') {
+    res.status(400).json({ error: 'Abonnement invalide.' });
+    return;
+  }
+  await db.delete(pushSubscription).where(and(eq(pushSubscription.userId, user.id), eq(pushSubscription.endpoint, endpoint)));
+  res.status(204).end();
 });

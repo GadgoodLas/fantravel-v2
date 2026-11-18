@@ -29,6 +29,18 @@ export function MainTabs({ clubId, me, signedIn, onChangeClub }: Props) {
   const [profileOpen, setProfileOpen] = useState(false);
   const online = useOnline();
 
+  // Ouverture depuis une notification (« /?tab=match ») : on va sur l'onglet, puis on nettoie l'adresse.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const wanted = params.get('tab');
+    if (wanted === 'club' || wanted === 'match' || wanted === 'trip') {
+      setTab(wanted);
+      params.delete('tab');
+      const rest = params.toString();
+      window.history.replaceState(null, '', window.location.pathname + (rest ? `?${rest}` : ''));
+    }
+  }, [setTab]);
+
   useEffect(() => {
     setClub(null);
     setNext(undefined);

@@ -2,6 +2,7 @@
 // L'étape est gardée en local : un aller-retour chez Google reprend au bon endroit.
 import { useEffect, useState } from 'react';
 import { api, type ClubDetail, type ClubSummary } from '../api';
+import { enablePush } from '../lib/push';
 import { useI18n } from '../i18n';
 import { ClubLogo } from './ClubLogo';
 import { ClubPicker } from './ClubPicker';
@@ -42,7 +43,7 @@ export function Onboarding({ step, clubId, signedIn, changingClub, onPickClub, o
       {current === 'account' && clubId && (
         <AccountStep clubId={clubId} onBack={() => onStep('club')} onSkip={() => onStep('notifications')} />
       )}
-      {current === 'notifications' && <NotificationsStep onDone={() => onStep('done')} />}
+      {current === 'notifications' && <NotificationsStep signedIn={signedIn} onDone={() => onStep('done')} />}
     </main>
   );
 }
@@ -110,15 +111,17 @@ function AccountStep({ clubId, onBack, onSkip }: { clubId: string; onBack: () =>
   );
 }
 
-function NotificationsStep({ onDone }: { onDone: () => void }) {
+function NotificationsStep({ signedIn, onDone }: { signedIn: boolean; onDone: () => void }) {
   const { t } = useI18n();
   const supported = typeof window !== 'undefined' && 'Notification' in window;
   const [denied, setDenied] = useState(supported && Notification.permission === 'denied');
 
   async function allow() {
     if (!supported) return onDone();
-    const result = await Notification.requestPermission();
-    if (result === 'denied') setDenied(true);
+    // Connecté : on abonne l'appareil tout de suite. Sinon : permission seulement,
+    // l'abonnement se fera à la connexion (on ne peut prévenir qu'un compte).
+    const result = signedIn ? await enablePush().catch(() => 'off' as const) : await Notification.requestPermission();
+    if (result === 'denied' || result === 'blocked') setDenied(true);
     else onDone();
   }
 

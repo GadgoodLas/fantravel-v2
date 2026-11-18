@@ -19,6 +19,13 @@ export function emitToRoom(matchId: string, clubId: string, event: string, paylo
   io?.to(roomName(matchId, clubId)).emit(event, payload);
 }
 
+// Utilisateurs connectés en ce moment au salon (ils voient les messages en direct : pas de notification).
+export async function roomMemberIds(matchId: string, clubId: string): Promise<Set<string>> {
+  if (!io) return new Set();
+  const sockets = await io.in(roomName(matchId, clubId)).fetchSockets();
+  return new Set(sockets.map((s) => s.data.userId as string | null).filter((id): id is string => Boolean(id)));
+}
+
 interface JoinRequest {
   matchId?: unknown;
   clubId?: unknown;

@@ -207,6 +207,8 @@ export const meetup = pgTable('meetup', {
   lat: doublePrecision('lat'),
   lng: doublePrecision('lng'),
   meetAt: timestamp('meet_at', { withTimezone: true }).notNull(),
+  // Rappel « 1 h avant » déjà envoyé (jamais deux fois, même après un redémarrage).
+  reminderSentAt: timestamp('reminder_sent_at', { withTimezone: true }),
   createdAt: createdAt(),
 });
 

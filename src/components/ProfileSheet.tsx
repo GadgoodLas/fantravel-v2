@@ -1,9 +1,10 @@
 // Panneau du profil : identité, langue, club, déconnexion (ou connexion).
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { api, type ClubDetail, type Me } from '../api';
 import { authClient } from '../authClient';
 import { useI18n, type Locale } from '../i18n';
 import { clearOfflineData } from '../lib/offline';
+import { disablePush, enablePush, pushState, type PushState } from '../lib/push';
 import { ClubLogo } from './ClubLogo';
 import { LoginOptions } from './LoginOptions';
 
@@ -23,6 +24,28 @@ export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub }: Prop
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+
+  const [push, setPush] = useState<PushState | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  useEffect(() => {
+    if (signedIn) pushState().then(setPush).catch(() => setPush('unsupported'));
+  }, [signedIn]);
+
+  async function togglePush() {
+    setPushBusy(true);
+    try {
+      if (push === 'on') {
+        await disablePush();
+        setPush('off');
+      } else {
+        setPush(await enablePush());
+      }
+    } catch {
+      setPush(await pushState().catch(() => 'unsupported' as const));
+    } finally {
+      setPushBusy(false);
+    }
+  }
 
   function changeLocale(next: Locale) {
     setLocale(next);
@@ -96,10 +119,42 @@ export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub }: Prop
           </div>
         </section>
 
+        {signedIn && push && (
+          <section className="mb-6">
+            <h3 className="mb-2 text-sm font-semibold tracking-wide text-muted uppercase">{t('profile.notifications')}</h3>
+            <div className="flex items-center gap-3 rounded-2xl bg-night-2 p-3">
+              <p className="flex-1 text-sm text-muted">
+                {push === 'on'
+                  ? t('profile.notif.on')
+                  : push === 'blocked'
+                    ? t('onb.notif.denied')
+                    : push === 'unsupported'
+                      ? t('profile.notif.unsupported')
+                      : t('profile.notif.off')}
+              </p>
+              {(push === 'on' || push === 'off') && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={push === 'on'}
+                  aria-label={t('profile.notifications')}
+                  disabled={pushBusy}
+                  onClick={togglePush}
+                  className={`relative h-8 w-14 shrink-0 rounded-full transition-colors disabled:opacity-60 ${push === 'on' ? 'bg-brand' : 'bg-line'}`}
+                >
+                  <span className={`absolute top-1 size-6 rounded-full bg-white transition-all ${push === 'on' ? 'left-7' : 'left-1'}`} />
+                </button>
+              )}
+            </div>
+          </section>
+        )}
+
         {signedIn && (
           <button
             type="button"
             onClick={async () => {
+              // Désabonner avant de se déconnecter : l'appareil ne doit plus recevoir les notifications du compte.
+              await disablePush().catch(() => undefined);
               await authClient.signOut();
               await clearOfflineData();
               onClose();

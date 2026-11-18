@@ -14,7 +14,7 @@ export function LoginOptions() {
     api
       .config()
       .then(setConfig)
-      .catch(() => setConfig({ auth: { google: true, magicLink: false }, uploads: { images: false } }));
+      .catch(() => setConfig({ auth: { google: true, magicLink: false }, uploads: { images: false }, push: { publicKey: null } }));
   }, []);
 
   async function onSubmit(e: FormEvent) {

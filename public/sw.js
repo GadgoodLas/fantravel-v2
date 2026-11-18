@@ -3,7 +3,7 @@
 // - Fichiers compilés (/assets/…, noms uniques) : depuis le cache, téléchargés une seule fois.
 // - Quelques lectures d'API utiles au stade : réseau d'abord, cache en secours.
 // Jamais en cache : connexion (/api/auth), temps réel (/socket.io), écritures (POST, PUT…).
-const VERSION = 'v1';
+const VERSION = 'v2';
 const SHELL = `ft-shell-${VERSION}`;
 const ASSETS = `ft-assets-${VERSION}`;
 const API = 'ft-api';
@@ -72,4 +72,38 @@ self.addEventListener('fetch', (event) => {
   } else if (API_CACHEABLE.some((re) => re.test(url.pathname))) {
     event.respondWith(networkFirst(request, API));
   }
+});
+
+// ---------- Notifications ----------
+
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { title: 'FanTravel', body: event.data ? event.data.text() : '' };
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || 'FanTravel', {
+      body: data.body || '',
+      icon: '/icon.svg',
+      badge: '/icon.svg',
+      tag: data.tag,
+      renotify: Boolean(data.tag),
+      data: { url: data.url || '/' },
+    }),
+  );
+});
+
+// Toucher la notification : revient sur l'app déjà ouverte, sinon l'ouvre, sur la bonne page.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || '/', self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
+      const existing = windows.find((w) => new URL(w.url).origin === self.location.origin);
+      if (existing) return existing.navigate(target).then((w) => (w ?? existing).focus());
+      return self.clients.openWindow(target);
+    }),
+  );
 });
