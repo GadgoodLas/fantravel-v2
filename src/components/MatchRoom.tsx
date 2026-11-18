@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError, type Attendee, type AttendanceStatus, type ChatMessage, type MatchRoom as Room, type Meetup, type NextMatch } from '../api';
 import { useI18n } from '../i18n';
+import { describeError } from '../lib/errors';
 import { getSocket } from '../lib/socket';
 import { keepOffline, offlineSavedAt, offlineSupported } from '../lib/offline';
 import { Avatar } from './Avatar';
@@ -149,7 +150,7 @@ function AttendanceButtons({ room, matchId, clubId, setRoom }: MemberRoomProps) 
       const list = await api.setAttendance(matchId, clubId, status);
       setRoom((r) => (r ? { ...r, attendees: list, goingCount: list.length, viewer: { ...r.viewer, attendance: status } } : r));
     } catch (err) {
-      window.alert(err instanceof ApiError ? err.message : t('common.error'));
+      window.alert(describeError(err, t));
     } finally {
       setBusy(false);
     }
@@ -230,7 +231,7 @@ function Meetups({ room, matchId, clubId, setRoom }: MemberRoomProps) {
       setPlace('');
       setFormOpen(false);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t('common.error'));
+      setError(describeError(err, t));
     } finally {
       setSending(false);
     }

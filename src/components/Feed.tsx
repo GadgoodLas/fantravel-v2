@@ -1,6 +1,8 @@
 // Fil du club : liste des posts, bouton « Poster », réactions ⚽ et commentaires.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { api, ApiError, type FeedPost, type PostComment } from '../api';
+import { api, type FeedPost, type PostComment } from '../api';
+import { describeError } from '../lib/errors';
+import { useOnline } from '../lib/offline';
 import { useI18n } from '../i18n';
 import { prepareImage } from '../lib/image';
 import { Avatar } from './Avatar';
@@ -181,8 +183,8 @@ function PostCard({ post, canInteract, signedIn, onRequestLogin, onChange, onDel
     try {
       await api.deletePost(post.id);
       onDeleted();
-    } catch {
-      window.alert(t('common.error'));
+    } catch (err) {
+      window.alert(describeError(err, t));
     }
   }
 
@@ -293,7 +295,7 @@ function Comments({ postId, canInteract, signedIn, onRequestLogin, onCountChange
       setText('');
       onCountChange(1);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t('common.error'));
+      setError(describeError(err, t));
     } finally {
       setSending(false);
     }
@@ -305,8 +307,8 @@ function Comments({ postId, canInteract, signedIn, onRequestLogin, onCountChange
       await api.deleteComment(postId, commentId);
       setComments((current) => current?.filter((c) => c.id !== commentId) ?? null);
       onCountChange(-1);
-    } catch {
-      window.alert(t('common.error'));
+    } catch (err) {
+      window.alert(describeError(err, t));
     }
   }
 
@@ -378,7 +380,24 @@ interface ComposerProps {
 
 function Composer({ clubId, clubName, onClose, onPosted }: ComposerProps) {
   const { t } = useI18n();
-  const [text, setText] = useState('');
+  const online = useOnline();
+  // Brouillon gardé sur l'appareil : fermer ou perdre le réseau ne fait pas perdre le texte.
+  const draftKey = `ft.draft.${clubId}`;
+  const [text, setText] = useState(() => {
+    try {
+      return window.localStorage.getItem(draftKey) ?? '';
+    } catch {
+      return '';
+    }
+  });
+  useEffect(() => {
+    try {
+      if (text) window.localStorage.setItem(draftKey, text);
+      else window.localStorage.removeItem(draftKey);
+    } catch {
+      // stockage indisponible : le brouillon reste en mémoire
+    }
+  }, [text, draftKey]);
   const [photosEnabled, setPhotosEnabled] = useState(false);
   const [image, setImage] = useState<Blob | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -421,7 +440,7 @@ function Composer({ clubId, clubName, onClose, onPosted }: ComposerProps) {
     setPreview(null);
   }
 
-  const canPublish = !sending && !preparing && (text.trim().length > 0 || image !== null);
+  const canPublish = online && !sending && !preparing && (text.trim().length > 0 || image !== null);
 
   async function publish(e: FormEvent) {
     e.preventDefault();
@@ -430,9 +449,15 @@ function Composer({ clubId, clubName, onClose, onPosted }: ComposerProps) {
     setError(null);
     try {
       const uploaded = image ? await api.uploadPostImage(clubId, image) : null;
-      onPosted(await api.createPost(clubId, text.trim(), uploaded?.path));
+      const created = await api.createPost(clubId, text.trim(), uploaded?.path);
+      try {
+        window.localStorage.removeItem(draftKey);
+      } catch {
+        // ignoré
+      }
+      onPosted(created);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t('common.error'));
+      setError(describeError(err, t));
       setSending(false);
     }
   }
@@ -498,7 +523,8 @@ function Composer({ clubId, clubName, onClose, onPosted }: ComposerProps) {
           </label>
         )}
 
-        {error && <p className="mt-2 text-sm text-danger">{error}</p>}
+        {!online && <p className="mt-2 rounded-xl bg-night-2 p-3 text-sm text-muted">{t('feed.composer.offline')}</p>}
+        {error && online && <p className="mt-2 text-sm text-danger">{error}</p>}
         <button
           type="submit"
           disabled={!canPublish}

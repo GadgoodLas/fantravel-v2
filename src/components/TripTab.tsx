@@ -1,7 +1,8 @@
 // Onglet « Déplacement » : fiche pratique du stade et téléchargement pour le hors-ligne.
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { api, ApiError, type NextMatch, type Stadium, type StadiumInput } from '../api';
+import { api, type NextMatch, type Stadium, type StadiumInput } from '../api';
 import { useI18n } from '../i18n';
+import { describeError } from '../lib/errors';
 import { keepOffline, offlineSavedAt, offlineSupported } from '../lib/offline';
 import { MatchCard } from './MatchCard';
 
@@ -176,7 +177,7 @@ function StadiumForm({ matchId, stadium, onCancel, onSaved }: FormProps) {
     try {
       onSaved(await api.saveStadium(matchId, form));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t('common.error'));
+      setError(describeError(err, t));
       setSaving(false);
     }
   }

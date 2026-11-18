@@ -148,6 +148,21 @@ export class ApiError extends Error {
   }
 }
 
+// Aucune réponse du serveur : réseau coupé (ou serveur injoignable).
+export class NetworkError extends Error {
+  constructor() {
+    super('Réseau indisponible');
+  }
+}
+
+async function safeFetch(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch {
+    throw new NetworkError();
+  }
+}
+
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await send(method, url, body);
   return res.json() as Promise<T>;
@@ -159,7 +174,7 @@ async function requestEmpty(method: string, url: string, body?: unknown): Promis
 }
 
 async function send(method: string, url: string, body?: unknown): Promise<Response> {
-  const res = await fetch(url, {
+  const res = await safeFetch(url, {
     method,
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -191,7 +206,7 @@ export const api = {
     request<FeedPost>('POST', `/api/clubs/${clubId}/posts`, { body, imagePath }),
   // La photo part seule, brute (déjà réduite par l'app) ; on publie ensuite avec son chemin.
   uploadPostImage: async (clubId: string, image: Blob) => {
-    const res = await fetch(`/api/clubs/${clubId}/posts/images`, {
+    const res = await safeFetch(`/api/clubs/${clubId}/posts/images`, {
       method: 'POST',
       headers: { 'Content-Type': image.type },
       body: image,
