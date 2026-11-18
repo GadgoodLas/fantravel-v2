@@ -11,6 +11,7 @@ import { isActiveModerator, isMatchDay, matchForClub, membershipOf, rejectIfMute
 import { isUuid } from '../utils/ids';
 import { cleanBody } from './posts';
 import { inBackground } from '../services/background';
+import { logModeration } from '../services/moderationLog';
 import { notifyChatMessage, notifyMeetupCreated } from '../services/matchNotifications';
 
 export const MESSAGE_MAX_LENGTH = 300;
@@ -190,6 +191,7 @@ matchesRouter.post('/:matchId/meetups', requireAuth, async (req, res) => {
   await db.insert(meetup).values({ matchId: p.matchId, clubId: p.clubId, createdBy: me.id, placeName, meetAt, lat, lng });
   const list = await meetups(p.matchId, p.clubId, me.id);
   emitToRoom(p.matchId, p.clubId, 'meetup:update', null);
+  await logModeration({ clubId: p.clubId, actorId: me.id, action: 'meetup_created', targetType: 'match', targetId: p.matchId, details: `${placeName} · ${meetAt.toISOString()}` });
   const { matchId, clubId } = p;
   inBackground('Notification rendez-vous', () => notifyMeetupCreated({ matchId, clubId, createdBy: me.id, placeName, meetAt }));
   res.status(201).json(list);
@@ -314,7 +316,7 @@ matchesRouter.delete('/:matchId/messages/:messageId', requireAuth, async (req, r
     return;
   }
   const [row] = await db
-    .select({ id: message.id, authorId: message.authorId })
+    .select({ id: message.id, authorId: message.authorId, body: message.body })
     .from(message)
     .where(and(eq(message.id, messageId), eq(message.matchId, p.matchId), eq(message.clubId, p.clubId), isNull(message.deletedAt)))
     .limit(1);
@@ -322,11 +324,15 @@ matchesRouter.delete('/:matchId/messages/:messageId', requireAuth, async (req, r
     res.status(404).json({ error: 'Message introuvable.' });
     return;
   }
-  if (row.authorId !== me.id && !isActiveModerator(await membershipOf(me.id, p.clubId))) {
+  const byModerator = row.authorId !== me.id;
+  if (byModerator && !isActiveModerator(await membershipOf(me.id, p.clubId))) {
     res.status(403).json({ error: 'Seul l’auteur ou un modérateur peut supprimer ce message.' });
     return;
   }
   await db.update(message).set({ deletedAt: new Date() }).where(eq(message.id, row.id));
+  if (byModerator) {
+    await logModeration({ clubId: p.clubId, actorId: me.id, action: 'content_removed', targetType: 'message', targetId: row.id, details: row.body });
+  }
   emitToRoom(p.matchId, p.clubId, 'message:delete', { id: row.id });
   res.status(204).end();
 });
@@ -454,6 +460,16 @@ matchesRouter.put('/:matchId/stadium', requireAuth, async (req, res) => {
     // Devient le stade habituel du club qui reçoit, s'il n'en avait pas.
     await db.update(club).set({ stadiumId: created.id }).where(and(eq(club.id, found.match.homeClubId), isNull(club.stadiumId)));
   }
+
+  const modOfHome = isActiveModerator(await membershipOf(me.id, found.match.homeClubId));
+  await logModeration({
+    clubId: modOfHome ? found.match.homeClubId : found.match.awayClubId,
+    actorId: me.id,
+    action: 'stadium_updated',
+    targetType: 'match',
+    targetId: found.match.id,
+    details: name,
+  });
 
   const updated = await stadiumForMatch(found.match.id);
   res.json({ stadium: updated?.stadium ?? null, canEdit: true });

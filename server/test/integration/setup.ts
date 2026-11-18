@@ -10,6 +10,7 @@ vi.mock('../../src/auth', async (importOriginal) => {
 });
 
 const TABLES = [
+  'moderation_log',
   'report',
   'api_usage',
   'message',

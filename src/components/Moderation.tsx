@@ -3,7 +3,7 @@
 // - ReportsPanel : file des signalements du club, pour les modérateurs ;
 // - AdminPanel : demandes de vérification à valider, pour l'administrateur de FanTravel.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, type PendingVerification, type ReportItem, type VerificationState } from '../api';
+import { api, type ModeratorSummary, type PendingVerification, type ReportItem, type VerificationState } from '../api';
 import { useI18n } from '../i18n';
 import { describeError } from '../lib/errors';
 import { prepareImage } from '../lib/image';
@@ -18,6 +18,7 @@ export function VerificationCard({ clubId, onOpenReports }: { clubId: string; on
   const [state, setState] = useState<VerificationState | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [declaredName, setDeclaredName] = useState('');
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -31,7 +32,7 @@ export function VerificationCard({ clubId, onOpenReports }: { clubId: string; on
     setError(null);
     try {
       const image = await prepareImage(file);
-      await api.sendVerificationProof(clubId, image);
+      await api.sendVerificationProof(clubId, image, declaredName.trim(), state?.challengeCode ?? '');
       setState((s) => (s ? { ...s, status: 'pending' } : s));
     } catch (err) {
       setError(describeError(err, t));
@@ -67,11 +68,33 @@ export function VerificationCard({ clubId, onOpenReports }: { clubId: string; on
       {state.status === 'rejected' && <p className="text-sm text-danger">{t('verify.rejected')}</p>}
       {state.uploadsEnabled ? (
         <>
+          <ol className="flex list-decimal flex-col gap-2 pl-5 text-sm text-muted">
+            <li>
+              {t('verify.step.code')}
+              <span className="mt-1 block w-fit rounded-lg bg-night px-3 py-1.5 font-mono text-lg font-bold tracking-widest text-white select-all">
+                {state.challengeCode}
+              </span>
+            </li>
+            <li>{t('verify.step.photo')}</li>
+            <li>{t('verify.step.name')}</li>
+          </ol>
+          <label htmlFor="declared-name" className="sr-only">
+            {t('verify.namePlaceholder')}
+          </label>
+          <input
+            id="declared-name"
+            value={declaredName}
+            maxLength={80}
+            autoComplete="name"
+            onChange={(e) => setDeclaredName(e.target.value)}
+            placeholder={t('verify.namePlaceholder')}
+            className="h-11 rounded-xl border border-line bg-night px-3 text-base text-white placeholder:text-muted focus:border-sky focus:outline-none"
+          />
           <input ref={input} type="file" accept="image/*" className="sr-only" id="proof-input" onChange={(e) => upload(e.target.files?.[0])} />
           <label
             htmlFor="proof-input"
-            aria-disabled={busy}
-            className={`flex h-11 cursor-pointer items-center justify-center rounded-full bg-brand text-sm font-semibold active:bg-brand-strong ${busy ? 'pointer-events-none opacity-60' : ''}`}
+            aria-disabled={busy || declaredName.trim().length < 2}
+            className={`flex h-11 cursor-pointer items-center justify-center rounded-full bg-brand text-sm font-semibold active:bg-brand-strong ${busy || declaredName.trim().length < 2 ? 'pointer-events-none opacity-50' : ''}`}
           >
             {busy ? t('verify.sending') : t('verify.send')}
           </label>
@@ -180,6 +203,34 @@ export function ReportsPanel({ clubId, onBack }: { clubId: string; onBack: () =>
 }
 
 export function AdminPanel({ onBack }: { onBack: () => void }) {
+  const { t } = useI18n();
+  const [tab, setTab] = useState<'requests' | 'moderators'>('requests');
+  return (
+    <div className="flex flex-col gap-3">
+      <button type="button" onClick={onBack} className="self-start py-2 text-sm text-sky">
+        ← {t('common.back')}
+      </button>
+      <h3 className="text-lg font-bold">{t('admin.title')}</h3>
+      <div className="grid grid-cols-2 gap-2 rounded-2xl bg-night-2 p-1" role="tablist">
+        {(['requests', 'moderators'] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={tab === k}
+            onClick={() => setTab(k)}
+            className={`h-10 rounded-xl text-sm font-medium ${tab === k ? 'bg-brand text-white' : 'text-muted'}`}
+          >
+            {t(k === 'requests' ? 'admin.tab.requests' : 'admin.tab.moderators')}
+          </button>
+        ))}
+      </div>
+      {tab === 'requests' ? <PendingRequests /> : <ModeratorsList />}
+    </div>
+  );
+}
+
+function PendingRequests() {
   const { t, relativeTime } = useI18n();
   const [items, setItems] = useState<PendingVerification[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -202,10 +253,6 @@ export function AdminPanel({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <button type="button" onClick={onBack} className="self-start py-2 text-sm text-sky">
-        ← {t('common.back')}
-      </button>
-      <h3 className="text-lg font-bold">{t('admin.title')}</h3>
       <p className="text-sm text-muted">{t('admin.explain')}</p>
       {error && <p className="text-sm text-danger">{error}</p>}
       {items === null && !error && <div className="h-24 animate-pulse rounded-2xl bg-night-2" aria-hidden="true" />}
@@ -222,6 +269,13 @@ export function AdminPanel({ onBack }: { onBack: () => void }) {
           <p className="text-sm">
             {item.club.name} · <span className="text-muted">{relativeTime(item.createdAt)}</span>
           </p>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-xl bg-night-3 p-3 text-sm">
+            <dt className="text-muted">{t('admin.declaredName')}</dt>
+            <dd className="font-semibold">{item.declaredName ?? '—'}</dd>
+            <dt className="text-muted">{t('admin.expectedCode')}</dt>
+            <dd className="font-mono font-bold tracking-widest">{item.challengeCode ?? '—'}</dd>
+          </dl>
+          <p className="text-xs text-muted">{t('admin.checklist')}</p>
           {item.proofUrl ? (
             <a href={item.proofUrl} target="_blank" rel="noreferrer">
               <img src={item.proofUrl} alt={t('admin.proofAlt')} className="max-h-80 w-full rounded-xl bg-night-3 object-contain" />
@@ -239,6 +293,85 @@ export function AdminPanel({ onBack }: { onBack: () => void }) {
           </div>
         </article>
       ))}
+    </div>
+  );
+}
+
+const ACTION_KEYS = {
+  meetup_created: 'admin.action.meetup_created',
+  stadium_updated: 'admin.action.stadium_updated',
+  content_removed: 'admin.action.content_removed',
+  report_dismissed: 'admin.action.report_dismissed',
+  member_muted: 'admin.action.member_muted',
+  member_unmuted: 'admin.action.member_unmuted',
+  moderator_approved: 'admin.action.moderator_approved',
+  moderator_revoked: 'admin.action.moderator_revoked',
+} as const;
+
+function ModeratorsList() {
+  const { t, relativeTime, locale } = useI18n();
+  const [items, setItems] = useState<ModeratorSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .moderators()
+      .then(setItems)
+      .catch((err) => setError(describeError(err, t)));
+  }, [t]);
+
+  async function revoke(m: ModeratorSummary) {
+    if (!window.confirm(t('admin.revokeConfirm', { name: m.user.name || m.user.email, club: m.club.name }))) return;
+    try {
+      await api.revokeModerator(m.user.id, m.club.id);
+      setItems((list) => list?.filter((x) => !(x.user.id === m.user.id && x.club.id === m.club.id)) ?? null);
+    } catch (err) {
+      setError(describeError(err, t));
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {error && <p className="text-sm text-danger">{error}</p>}
+      {items === null && !error && <div className="h-24 animate-pulse rounded-2xl bg-night-2" aria-hidden="true" />}
+      {items?.length === 0 && <p className="py-6 text-center text-sm text-muted">{t('admin.noModerators')}</p>}
+      {items?.map((m) => {
+        const key = `${m.user.id}:${m.club.id}`;
+        return (
+          <article key={key} className="flex flex-col gap-3 rounded-2xl bg-night-2 p-4">
+            <header className="flex items-center gap-2">
+              <Avatar name={m.user.name} image={m.user.image} size={32} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold">{m.user.name || '—'}</p>
+                <p className="truncate text-xs text-muted">
+                  {m.club.name} · {t('admin.until', { date: formatDate(m.verifiedUntil, locale) })}
+                </p>
+              </div>
+            </header>
+            <button type="button" onClick={() => setOpen(open === key ? null : key)} className="text-left text-sm text-sky">
+              {t('admin.actions30d', { count: String(m.actionCount30d) })}
+            </button>
+            {open === key && (
+              <ul className="flex flex-col gap-1 text-xs">
+                {m.recentActions.length === 0 && <li className="text-muted">—</li>}
+                {m.recentActions.map((a, i) => (
+                  <li key={i} className="flex gap-2">
+                    <span className="shrink-0 text-muted">{relativeTime(a.createdAt)}</span>
+                    <span className="min-w-0 truncate">
+                      {t(ACTION_KEYS[a.action])}
+                      {a.details ? ` · ${a.details}` : ''}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <button type="button" onClick={() => revoke(m)} className="h-10 rounded-full border border-line text-sm text-danger">
+              {t('admin.revoke')}
+            </button>
+          </article>
+        );
+      })}
     </div>
   );
 }

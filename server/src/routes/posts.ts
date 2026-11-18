@@ -10,6 +10,7 @@ import { currentSession, optionalSession, requireAuth } from '../middleware/requ
 import { isUuid } from '../utils/ids';
 import { isActiveModerator, membershipOf, rejectIfMuted } from '../services/matchRoom';
 import { forgetPostImage } from '../services/account';
+import { logModeration } from '../services/moderationLog';
 import {
   IMAGE_TYPES,
   isOwnImagePath,
@@ -192,7 +193,7 @@ export const postsRouter = Router();
 async function loadPost(postId: unknown) {
   if (!isUuid(postId)) return null;
   const [row] = await db
-    .select({ id: post.id, clubId: post.clubId, authorId: post.authorId, imageUrl: post.imageUrl })
+    .select({ id: post.id, clubId: post.clubId, authorId: post.authorId, imageUrl: post.imageUrl, body: post.body })
     .from(post)
     .where(and(eq(post.id, postId), isNull(post.deletedAt)))
     .limit(1);
@@ -214,6 +215,9 @@ postsRouter.delete('/:postId', requireAuth, async (req, res) => {
   // Le texte reste masqué en base (traces de modération) ; la photo, elle, est effacée du stockage.
   await db.update(post).set({ deletedAt: new Date(), imageUrl: null }).where(eq(post.id, target.id));
   forgetPostImage(target.imageUrl);
+  if (target.authorId !== me.id) {
+    await logModeration({ clubId: target.clubId, actorId: me.id, action: 'content_removed', targetType: 'post', targetId: target.id, details: target.body || '📷' });
+  }
   res.status(204).end();
 });
 
@@ -317,7 +321,7 @@ postsRouter.delete('/:postId/comments/:commentId', requireAuth, async (req, res)
     return;
   }
   const [comment] = await db
-    .select({ id: postComment.id, authorId: postComment.authorId })
+    .select({ id: postComment.id, authorId: postComment.authorId, body: postComment.body })
     .from(postComment)
     .where(and(eq(postComment.id, req.params.commentId), eq(postComment.postId, target.id), isNull(postComment.deletedAt)))
     .limit(1);
@@ -330,5 +334,8 @@ postsRouter.delete('/:postId/comments/:commentId', requireAuth, async (req, res)
     return;
   }
   await db.update(postComment).set({ deletedAt: new Date() }).where(eq(postComment.id, comment.id));
+  if (comment.authorId !== me.id) {
+    await logModeration({ clubId: target.clubId, actorId: me.id, action: 'content_removed', targetType: 'comment', targetId: comment.id, details: comment.body });
+  }
   res.status(204).end();
 });

@@ -156,14 +156,36 @@ export interface VerificationState {
   status: VerificationStatus;
   verifiedUntil: string | null;
   uploadsEnabled: boolean;
+  challengeCode: string;
 }
 
 export interface PendingVerification {
   id: string;
   createdAt: string;
   proofUrl: string | null;
+  declaredName: string | null;
+  challengeCode: string | null;
   user: { id: string; name: string; email: string; image: string | null };
   club: { id: string; name: string; logoUrl: string | null };
+}
+
+export type ModerationAction =
+  | 'meetup_created'
+  | 'stadium_updated'
+  | 'content_removed'
+  | 'report_dismissed'
+  | 'member_muted'
+  | 'member_unmuted'
+  | 'moderator_approved'
+  | 'moderator_revoked';
+
+export interface ModeratorSummary {
+  user: { id: string; name: string; email: string; image: string | null };
+  club: { id: string; name: string; logoUrl: string | null };
+  verifiedUntil: string;
+  verificationMethod: string | null;
+  actionCount30d: number;
+  recentActions: { action: ModerationAction; details: string | null; createdAt: string }[];
 }
 
 export interface AppConfig {
@@ -287,7 +309,14 @@ export const api = {
 
   // Vérification des modérateurs
   verification: (clubId: string) => request<VerificationState>('GET', `/api/clubs/${clubId}/verification`),
-  sendVerificationProof: (clubId: string, image: Blob) => sendImage<{ status: 'pending' }>(`/api/clubs/${clubId}/verification`, image),
+  sendVerificationProof: (clubId: string, image: Blob, declaredName: string, code: string) =>
+    sendImage<{ status: 'pending' }>(
+      `/api/clubs/${clubId}/verification?name=${encodeURIComponent(declaredName)}&code=${encodeURIComponent(code)}`,
+      image,
+    ),
+  moderators: () => request<ModeratorSummary[]>('GET', '/api/admin/moderators'),
+  revokeModerator: (userId: string, clubId: string) =>
+    requestEmpty('POST', `/api/admin/moderators/${encodeURIComponent(userId)}/${clubId}/revoke`),
   pendingVerifications: () => request<PendingVerification[]>('GET', '/api/admin/verifications'),
   decideVerification: (id: string, approve: boolean) =>
     request<{ status: 'approved' | 'rejected' }>('POST', `/api/admin/verifications/${id}`, { approve }),

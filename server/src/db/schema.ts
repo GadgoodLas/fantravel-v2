@@ -23,6 +23,16 @@ export const memberRoleEnum = pgEnum('member_role', ['fan', 'moderator']);
 export const verificationMethodEnum = pgEnum('verification_method', ['proof', 'sponsor', 'partner']);
 export const verificationStatusEnum = pgEnum('verification_status', ['pending', 'approved', 'rejected']);
 export const reportTargetEnum = pgEnum('report_target', ['post', 'comment', 'message']);
+export const moderationActionEnum = pgEnum('moderation_action', [
+  'meetup_created',
+  'stadium_updated',
+  'content_removed',
+  'report_dismissed',
+  'member_muted',
+  'member_unmuted',
+  'moderator_approved',
+  'moderator_revoked',
+]);
 export const reportResolutionEnum = pgEnum('report_resolution', ['removed', 'dismissed']);
 export const attendanceStatusEnum = pgEnum('attendance_status', ['going', 'at_stadium']);
 
@@ -180,8 +190,12 @@ export const verificationRequest = pgTable('verification_request', {
   userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
   clubId: uuid('club_id').notNull().references(() => club.id),
   method: verificationMethodEnum('method').notNull(),
-  // Justificatif supprimé dès la décision : proofUrl est alors remis à null.
+  // Justificatif supprimé dès la décision : proofUrl et declaredName sont alors remis à null.
   proofUrl: text('proof_url'),
+  // Nom tel qu'écrit sur la carte, déclaré par le supporter (à comparer avec la photo).
+  declaredName: text('declared_name'),
+  // Code affiché par l'app, à recopier à la main à côté de la carte sur la photo.
+  challengeCode: text('challenge_code'),
   status: verificationStatusEnum('status').notNull().default('pending'),
   reviewedBy: text('reviewed_by').references(() => user.id),
   reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
@@ -328,4 +342,22 @@ export const apiUsage = pgTable(
     requests: integer('requests').notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.provider, t.day] })],
+);
+
+// Journal des actions de modération (consultable par l'administrateur, gardé 12 mois).
+export const moderationLog = pgTable(
+  'moderation_log',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    clubId: uuid('club_id').notNull().references(() => club.id),
+    // null si le modérateur a supprimé son compte : l'action reste, pas son nom.
+    actorId: text('actor_id').references(() => user.id, { onDelete: 'set null' }),
+    action: moderationActionEnum('action').notNull(),
+    targetType: text('target_type'),
+    targetId: text('target_id'),
+    // Résumé lisible : extrait du contenu retiré, lieu du rendez-vous, durée de lecture seule…
+    details: text('details'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('moderation_log_club_created_idx').on(t.clubId, t.createdAt), index('moderation_log_actor_idx').on(t.actorId)],
 );

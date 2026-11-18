@@ -2,10 +2,10 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../../src/db/client';
-import { clubMember, user, verificationRequest } from '../../src/db/schema';
+import { clubMember, moderationLog, user, verificationRequest } from '../../src/db/schema';
 import { flushBackground } from '../../src/services/background';
 import * as storage from '../../src/services/storage';
-import { asUser, createUser, rivalry } from './fixtures';
+import { asUser, createUser, join, rivalry } from './fixtures';
 
 vi.mock('../../src/services/storage', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/services/storage')>();
@@ -32,8 +32,13 @@ beforeEach(() => {
   vi.mocked(storage.removeObjects).mockClear();
 });
 
-function sendProof(userId: string, clubId: string, bytes: Buffer = JPEG) {
-  return asUser(userId).post(`/api/clubs/${clubId}/verification`).set('Content-Type', 'image/jpeg').send(bytes);
+async function sendProof(userId: string, clubId: string, bytes: Buffer = JPEG, opts: { name?: string; code?: string } = {}) {
+  const code = opts.code ?? (await asUser(userId).get(`/api/clubs/${clubId}/verification`)).body.challengeCode ?? 'FT-XXXX';
+  const name = opts.name ?? 'Jean Supporter';
+  return asUser(userId)
+    .post(`/api/clubs/${clubId}/verification?name=${encodeURIComponent(name)}&code=${encodeURIComponent(code)}`)
+    .set('Content-Type', 'image/jpeg')
+    .send(bytes);
 }
 
 describe('vérification des modérateurs (intégration)', () => {
@@ -45,6 +50,14 @@ describe('vérification des modérateurs (intégration)', () => {
     expect((await asUser(homeFan).get(`/api/clubs/${home}/verification`)).body.status).toBe('pending');
     expect((await sendProof(homeFan, home)).status).toBe(409);
     expect((await sendProof(awayFan, home)).status).toBe(403); // pas membre de ce club
+  });
+
+  it('code du jour et nom déclaré obligatoires', async () => {
+    const { home, homeFan } = await rivalry();
+    const state = (await asUser(homeFan).get(`/api/clubs/${home}/verification`)).body;
+    expect(state.challengeCode).toMatch(/^FT-[A-Z0-9]{4}$/);
+    expect((await sendProof(homeFan, home, JPEG, { code: 'FT-AAAA' })).status).toBe(400);
+    expect((await sendProof(homeFan, home, JPEG, { name: ' ' })).status).toBe(400);
   });
 
   it('un fichier qui n’est pas une image est refusé', async () => {
@@ -62,6 +75,8 @@ describe('vérification des modérateurs (intégration)', () => {
     expect(list.status).toBe(200);
     expect(list.body).toHaveLength(1);
     expect(list.body[0].proofUrl).toMatch(/^https:\/\/signed\.example\//);
+    expect(list.body[0].declaredName).toBe('Jean Supporter');
+    expect(list.body[0].challengeCode).toMatch(/^FT-/);
     expect((await asUser(admin).get('/api/me')).body.isAdmin).toBe(true);
 
     const decided = await asUser(admin).post(`/api/admin/verifications/${list.body[0].id}`).send({ approve: true });
@@ -73,6 +88,7 @@ describe('vérification des modérateurs (intégration)', () => {
     expect(m.verifiedUntil!.getUTCMonth()).toBe(6); // 31 juillet
     const [r] = await db.select().from(verificationRequest);
     expect(r.proofUrl).toBeNull();
+    expect(r.declaredName).toBeNull();
     expect(storage.removeObjects).toHaveBeenCalledTimes(1);
     expect((await asUser(homeFan).get(`/api/clubs/${home}/verification`)).body.status).toBe('approved');
     // Déjà traitée : on ne décide pas deux fois.
@@ -92,5 +108,31 @@ describe('vérification des modérateurs (intégration)', () => {
     expect((await asUser(homeFan).get(`/api/clubs/${home}/verification`)).body.status).toBe('rejected');
     await new Promise((r) => setTimeout(r, 10_100)); // un envoi toutes les 10 s
     expect((await sendProof(homeFan, home)).status).toBe(201);
+  });
+
+  it('l’administrateur voit les modérateurs et leur journal, et peut retirer le rôle', async () => {
+    const { home, homeFan, matchId } = await rivalry();
+    const admin = await makeAdmin();
+    const moderator = await createUser('Modérateur');
+    await join(moderator, home, 'moderator');
+    const sent = await asUser(homeFan).post(`/api/matches/${matchId}/messages`).send({ clubId: home, body: 'Message limite' });
+    await asUser(moderator).delete(`/api/matches/${matchId}/messages/${sent.body.id}?clubId=${home}`);
+    await asUser(moderator).post(`/api/clubs/${home}/members/${homeFan}/mute`).send({ hours: 24 });
+
+    expect((await asUser(moderator).get('/api/admin/moderators')).status).toBe(403);
+    const list = await asUser(admin).get('/api/admin/moderators');
+    expect(list.status).toBe(200);
+    const entry = list.body.find((m: { user: { id: string } }) => m.user.id === moderator);
+    expect(entry.actionCount30d).toBe(2);
+    expect(entry.recentActions.map((a: { action: string }) => a.action).sort()).toEqual(['content_removed', 'member_muted']);
+    expect(entry.recentActions.find((a: { action: string }) => a.action === 'content_removed').details).toBe('Message limite');
+
+    expect((await asUser(admin).post(`/api/admin/moderators/${moderator}/${home}/revoke`)).status).toBe(204);
+    const [m] = await db.select().from(clubMember).where(eq(clubMember.userId, moderator));
+    expect(m.role).toBe('fan');
+    const log = await db.select().from(moderationLog).where(eq(moderationLog.action, 'moderator_revoked'));
+    expect(log).toHaveLength(1);
+    // Un ancien modérateur ne peut plus modérer.
+    expect((await asUser(moderator).get(`/api/clubs/${home}/reports`)).status).toBe(403);
   });
 });

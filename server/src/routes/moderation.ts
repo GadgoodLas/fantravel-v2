@@ -11,6 +11,7 @@ import { emitToRoom } from '../realtime';
 import { activeMute, isActiveModerator, membershipOf } from '../services/matchRoom';
 import { isUuid } from '../utils/ids';
 import { forgetPostImage } from '../services/account';
+import { logModeration } from '../services/moderationLog';
 
 export const REPORT_REASON_MAX = 200;
 export const MUTE_HOURS = [0, 24, 168] as const;
@@ -138,6 +139,14 @@ reportsRouter.post('/resolve', async (req, res) => {
     return;
   }
   if (action === 'remove' && !target.deleted) await removeTarget(target);
+  await logModeration({
+    clubId: target.clubId,
+    actorId: me.id,
+    action: action === 'remove' ? 'content_removed' : 'report_dismissed',
+    targetType: target.type,
+    targetId: target.id,
+    details: target.body || '📷',
+  });
   await db
     .update(report)
     .set({ resolvedAt: new Date(), resolvedBy: me.id, resolution: action === 'remove' ? 'removed' : 'dismissed' })
@@ -249,5 +258,13 @@ clubModerationRouter.post('/members/:userId/mute', requireAuth, async (req, res)
     .update(clubMember)
     .set({ mutedUntil })
     .where(and(eq(clubMember.userId, targetId), eq(clubMember.clubId, ctx.clubId)));
+  await logModeration({
+    clubId: ctx.clubId,
+    actorId: ctx.me.id,
+    action: hours === 0 ? 'member_unmuted' : 'member_muted',
+    targetType: 'user',
+    targetId,
+    details: hours === 0 ? null : hours === 24 ? '24 h' : '7 jours',
+  });
   res.json({ mutedUntil: mutedUntil?.toISOString() ?? null });
 });
