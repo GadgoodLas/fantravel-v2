@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError, type FeedPost, type PostComment } from '../api';
 import { useI18n } from '../i18n';
+import { prepareImage } from '../lib/image';
 import { Avatar } from './Avatar';
 
 const POST_MAX = 500;
@@ -209,7 +210,16 @@ function PostCard({ post, canInteract, signedIn, onRequestLogin, onChange, onDel
         )}
       </header>
 
-      <p className="mt-3 text-base break-words whitespace-pre-wrap">{post.body}</p>
+      {post.body && <p className="mt-3 text-base break-words whitespace-pre-wrap">{post.body}</p>}
+      {post.imageUrl && (
+        <img
+          src={post.imageUrl}
+          alt={t('feed.photo.alt', { name: post.author.name || '—' })}
+          loading="lazy"
+          decoding="async"
+          className="mt-3 max-h-[70vh] w-full rounded-xl bg-night-3 object-cover"
+        />
+      )}
 
       <footer className="mt-3 flex items-center gap-2">
         <button
@@ -369,25 +379,58 @@ interface ComposerProps {
 function Composer({ clubId, clubName, onClose, onPosted }: ComposerProps) {
   const { t } = useI18n();
   const [text, setText] = useState('');
+  const [photosEnabled, setPhotosEnabled] = useState(false);
+  const [image, setImage] = useState<Blob | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [preparing, setPreparing] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     area.current?.focus();
+    api
+      .config()
+      .then((c) => setPhotosEnabled(c.uploads.images))
+      .catch(() => setPhotosEnabled(false));
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  // Libère l'aperçu quand il change ou à la fermeture.
+  useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
+
+  async function pickPhoto(file: File | undefined) {
+    if (!file) return;
+    setError(null);
+    setPreparing(true);
+    try {
+      const prepared = await prepareImage(file);
+      setImage(prepared);
+      setPreview(URL.createObjectURL(prepared));
+    } catch {
+      setError(t('feed.photo.error'));
+    } finally {
+      setPreparing(false);
+    }
+  }
+
+  function removePhoto() {
+    setImage(null);
+    setPreview(null);
+  }
+
+  const canPublish = !sending && !preparing && (text.trim().length > 0 || image !== null);
+
   async function publish(e: FormEvent) {
     e.preventDefault();
-    const body = text.trim();
-    if (!body) return;
+    if (!canPublish) return;
     setSending(true);
     setError(null);
     try {
-      onPosted(await api.createPost(clubId, body));
+      const uploaded = image ? await api.uploadPostImage(clubId, image) : null;
+      onPosted(await api.createPost(clubId, text.trim(), uploaded?.path));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('common.error'));
       setSending(false);
@@ -402,7 +445,7 @@ function Composer({ clubId, clubName, onClose, onPosted }: ComposerProps) {
         aria-label={t('feed.composer.title')}
         onSubmit={publish}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-t-3xl bg-night px-5 pt-3 pb-[max(env(safe-area-inset-bottom),20px)]"
+        className="max-h-[95dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-night px-5 pt-3 pb-[max(env(safe-area-inset-bottom),20px)]"
       >
         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-line" aria-hidden="true" />
         <div className="mb-3 flex items-center justify-between">
@@ -413,7 +456,7 @@ function Composer({ clubId, clubName, onClose, onPosted }: ComposerProps) {
         </div>
         <textarea
           ref={area}
-          rows={5}
+          rows={preview ? 3 : 5}
           maxLength={POST_MAX}
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -423,10 +466,42 @@ function Composer({ clubId, clubName, onClose, onPosted }: ComposerProps) {
         <div className="mt-1 flex justify-end text-xs text-muted tabular-nums">
           {text.length}/{POST_MAX}
         </div>
+
+        {preview && (
+          <div className="relative mt-2">
+            <img src={preview} alt="" className="max-h-64 w-full rounded-xl object-cover" />
+            <button
+              type="button"
+              onClick={removePhoto}
+              aria-label={t('feed.photo.remove')}
+              className="absolute top-2 right-2 grid size-9 place-items-center rounded-full bg-black/70 text-white"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
+        {photosEnabled && !preview && (
+          <label className="mt-2 flex h-12 cursor-pointer items-center justify-center gap-2 rounded-full border border-line text-sm font-medium active:bg-night-2">
+            <span aria-hidden="true">📷</span>
+            {preparing ? t('feed.photo.preparing') : t('feed.photo.add')}
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              disabled={preparing}
+              onChange={(e) => {
+                void pickPhoto(e.target.files?.[0]);
+                e.target.value = '';
+              }}
+            />
+          </label>
+        )}
+
         {error && <p className="mt-2 text-sm text-danger">{error}</p>}
         <button
           type="submit"
-          disabled={sending || !text.trim()}
+          disabled={!canPublish}
           className="mt-3 h-13 w-full rounded-full bg-brand text-base font-semibold active:bg-brand-strong disabled:opacity-50"
         >
           {sending ? t('feed.composer.publishing') : t('feed.composer.publish')}

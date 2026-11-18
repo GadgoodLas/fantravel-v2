@@ -17,6 +17,7 @@ Reconstruction pas à pas : voir le plan V1 (8 étapes). Ce dépôt en est à l'
 npm install
 cp .env.example .env          # puis complète les clés (Highlightly, Google)
 npm run auth:secret           # écrit un BETTER_AUTH_SECRET aléatoire dans .env
+npm run storage:setup         # crée le bucket des photos dans Supabase (une fois)
 npm run db:up                 # Postgres dans Docker
 npm run db:generate           # crée la migration à partir du schéma
 npm run db:migrate            # applique la migration
@@ -46,6 +47,7 @@ server/
   src/
     auth.ts           connexion Better Auth (Google + lien magique)
     services/email.ts envoi d'emails (Resend)
+    services/storage.ts photos des posts (Supabase Storage)
     app.ts            app Express (routes, sans listen)
     db/schema.ts      schéma Postgres de la V1 (Drizzle)
     db/client.ts      connexion à la base
@@ -70,5 +72,6 @@ public/icon.svg       icône FanTravel (reprise de la V1)
 - Seul le serveur appelle l'API foot ; l'app ne lit que notre API.
 - Un test automatisé par parcours critique (`npm test`).
 - Fil du club : lecture libre ; poster, réagir et commenter réservés aux membres du club.
+- Photos : réduites sur le téléphone (1600 px, WebP/JPEG, sans EXIF), vérifiées par le serveur, stockées dans Supabase.
 - Connexion : Google ou lien magique par email ; jamais de mot de passe ni de connexion simulée.
 - Source foot : Highlightly (API-Football écartée : son plan gratuit s'arrête à la saison 2024).

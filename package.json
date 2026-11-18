@@ -18,6 +18,7 @@
     "import": "tsx server/scripts/import.ts",
     "probe:highlightly": "tsx server/scripts/probe-highlightly.ts",
     "auth:secret": "node server/scripts/auth-secret.mjs",
+    "storage:setup": "tsx server/scripts/storage-setup.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run"

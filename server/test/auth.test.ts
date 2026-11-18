@@ -54,7 +54,7 @@ describe('connexion', () => {
   it("annonce les moyens de connexion disponibles", async () => {
     const res = await request(app).get('/api/config');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ auth: { google: true, magicLink: true } });
+    expect(res.body).toEqual({ auth: { google: true, magicLink: true }, uploads: { images: true } });
   });
 
   it("n'accepte que des adresses de retour vers l'app", () => {

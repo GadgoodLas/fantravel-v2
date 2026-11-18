@@ -52,6 +52,7 @@ export interface Author {
 export interface FeedPost {
   id: string;
   body: string;
+  imageUrl: string | null;
   createdAt: string;
   author: Author;
   reactionCount: number;
@@ -76,6 +77,7 @@ export interface PostComment {
 
 export interface AppConfig {
   auth: { google: boolean; magicLink: boolean };
+  uploads: { images: boolean };
 }
 
 export class ApiError extends Error {
@@ -126,7 +128,21 @@ export const api = {
 
   feed: (clubId: string, before?: string | null) =>
     request<FeedPage>('GET', `/api/clubs/${clubId}/posts${before ? `?before=${encodeURIComponent(before)}` : ''}`),
-  createPost: (clubId: string, body: string) => request<FeedPost>('POST', `/api/clubs/${clubId}/posts`, { body }),
+  createPost: (clubId: string, body: string, imagePath?: string) =>
+    request<FeedPost>('POST', `/api/clubs/${clubId}/posts`, { body, imagePath }),
+  // La photo part seule, brute (déjà réduite par l'app) ; on publie ensuite avec son chemin.
+  uploadPostImage: async (clubId: string, image: Blob) => {
+    const res = await fetch(`/api/clubs/${clubId}/posts/images`, {
+      method: 'POST',
+      headers: { 'Content-Type': image.type },
+      body: image,
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new ApiError(data.error ?? `Erreur ${res.status}`, res.status);
+    }
+    return (await res.json()) as { path: string; url: string };
+  },
   deletePost: (postId: string) => requestEmpty('DELETE', `/api/posts/${postId}`),
   setReaction: (postId: string, on: boolean) => requestEmpty(on ? 'PUT' : 'DELETE', `/api/posts/${postId}/reaction`),
   comments: (postId: string) => request<PostComment[]>('GET', `/api/posts/${postId}/comments`),

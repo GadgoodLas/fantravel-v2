@@ -14,6 +14,9 @@ export default defineConfig({
       APP_URL: 'http://localhost:5173',
       // Clé factice : le lien magique est activé, mais aucun test n'envoie réellement d'email.
       RESEND_API_KEY: 're_test_factice',
+      // Supabase factice : l'envoi de photos est « activé », aucun test n'appelle Supabase.
+      SUPABASE_URL: 'https://projet-test.supabase.co',
+      SUPABASE_SECRET_KEY: 'sb_secret_test_factice',
       DATABASE_URL: process.env.DATABASE_URL ?? 'postgres://test:test@localhost:5432/test',
     },
   },

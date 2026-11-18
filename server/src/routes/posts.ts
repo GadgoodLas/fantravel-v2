@@ -1,12 +1,22 @@
 // Fil du club : posts, réactions ⚽ et commentaires.
 // Règle : lire est libre ; poster, réagir et commenter sont réservés aux membres du club.
 // Supprimer : l'auteur, ou un modérateur vérifié du club.
-import { Router, type Response } from 'express';
+import { randomUUID } from 'node:crypto';
+import express, { Router, type Response } from 'express';
 import { and, desc, eq, gt, isNull, lt, sql } from 'drizzle-orm';
 import { db } from '../db/client';
 import { clubMember, post, postComment, postReaction, user } from '../db/schema';
 import { currentSession, optionalSession, requireAuth } from '../middleware/requireAuth';
 import { isUuid } from '../utils/ids';
+import {
+  IMAGE_TYPES,
+  isOwnImagePath,
+  isStorageConfigured,
+  MAX_IMAGE_BYTES,
+  publicImageUrl,
+  sniffImageType,
+  uploadImage,
+} from '../services/storage';
 
 export const POST_MAX_LENGTH = 500;
 export const COMMENT_MAX_LENGTH = 300;
@@ -73,6 +83,7 @@ clubPostsRouter.get('/', async (req, res) => {
     .select({
       id: post.id,
       body: post.body,
+      imageUrl: post.imageUrl,
       createdAt: post.createdAt,
       author: { id: user.id, name: user.name, image: user.image },
       reactionCount: sql<number>`(select count(*)::int from ${postReaction} where ${postReaction.postId} = ${post.id})`,
@@ -99,7 +110,43 @@ clubPostsRouter.get('/', async (req, res) => {
   });
 });
 
-// POST — publier (membres du club uniquement)
+// POST /images — envoyer une photo avant de publier (membres du club uniquement).
+// Corps : l'image brute (JPEG ou WebP, 2 Mo max), déjà réduite par l'app.
+clubPostsRouter.post(
+  '/images',
+  requireAuth,
+  express.raw({ type: (req) => String(req.headers['content-type'] ?? '').startsWith('image/'), limit: MAX_IMAGE_BYTES }),
+  async (req, res) => {
+    const clubId = (req.params as { clubId?: string }).clubId;
+    const { user: me } = currentSession(res);
+    if (!isUuid(clubId)) {
+      res.status(404).json({ error: 'Club introuvable.' });
+      return;
+    }
+    if (!isStorageConfigured()) {
+      res.status(503).json({ error: 'L’envoi de photos n’est pas encore activé.' });
+      return;
+    }
+    if (!(await membership(me.id, clubId))) return forbidden(res);
+
+    const bytes = Buffer.isBuffer(req.body) ? new Uint8Array(req.body) : null;
+    const type = bytes ? sniffImageType(bytes) : null;
+    if (!bytes || !type) {
+      res.status(415).json({ error: 'Photo JPEG ou WebP attendue.' });
+      return;
+    }
+    if (tooFast(`image:${me.id}`, 3_000)) {
+      res.status(429).json({ error: 'Attends quelques secondes avant d’envoyer une autre photo.' });
+      return;
+    }
+
+    const path = `${clubId}/${me.id}/${randomUUID()}.${IMAGE_TYPES[type]}`;
+    await uploadImage(path, bytes, type);
+    res.status(201).json({ path, url: publicImageUrl(path) });
+  },
+);
+
+// POST — publier (membres du club uniquement). Texte, photo, ou les deux.
 clubPostsRouter.post('/', requireAuth, async (req, res) => {
   const clubId = (req.params as { clubId?: string }).clubId;
   const { user: me } = currentSession(res);
@@ -107,8 +154,15 @@ clubPostsRouter.post('/', requireAuth, async (req, res) => {
     res.status(404).json({ error: 'Club introuvable.' });
     return;
   }
-  const body = cleanBody((req.body ?? {}).body, POST_MAX_LENGTH);
-  if (!body) {
+  const input = (req.body ?? {}) as { body?: unknown; imagePath?: unknown };
+  const hasImage = input.imagePath !== undefined && input.imagePath !== null && input.imagePath !== '';
+  if (hasImage && !isOwnImagePath(input.imagePath, clubId, me.id)) {
+    res.status(400).json({ error: 'Photo invalide.' });
+    return;
+  }
+  const rawBody = typeof input.body === 'string' ? input.body : '';
+  const body = rawBody.trim() === '' && hasImage ? '' : cleanBody(rawBody, POST_MAX_LENGTH);
+  if (body === null) {
     res.status(400).json({ error: `Le post doit contenir entre 1 et ${POST_MAX_LENGTH} caractères.` });
     return;
   }
@@ -118,10 +172,15 @@ clubPostsRouter.post('/', requireAuth, async (req, res) => {
     return;
   }
 
-  const [created] = await db.insert(post).values({ clubId, authorId: me.id, body }).returning({ id: post.id, createdAt: post.createdAt });
+  const imageUrl = hasImage ? publicImageUrl(input.imagePath as string) : null;
+  const [created] = await db
+    .insert(post)
+    .values({ clubId, authorId: me.id, body, imageUrl })
+    .returning({ id: post.id, createdAt: post.createdAt });
   res.status(201).json({
     id: created.id,
     body,
+    imageUrl,
     createdAt: created.createdAt,
     author: { id: me.id, name: me.name, image: me.image ?? null },
     reactionCount: 0,
