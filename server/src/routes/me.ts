@@ -5,6 +5,7 @@ import { club, clubMember, pushSubscription, user as userTable } from '../db/sch
 import { currentSession, requireAuth } from '../middleware/requireAuth';
 import { isUuid } from '../utils/ids';
 import { isAdminEmail } from './verification';
+import { deleteAccount, exportAccount } from '../services/account';
 
 export const meRouter = Router();
 
@@ -129,5 +130,26 @@ meRouter.delete('/push', async (req, res) => {
     return;
   }
   await db.delete(pushSubscription).where(and(eq(pushSubscription.userId, user.id), eq(pushSubscription.endpoint, endpoint)));
+  res.status(204).end();
+});
+
+// GET /api/me/export — toutes mes données, en fichier JSON (droit d'accès et de portabilité).
+meRouter.get('/export', async (_req, res) => {
+  const { user } = currentSession(res);
+  const data = await exportAccount(user.id);
+  res.setHeader('Content-Disposition', `attachment; filename="fantravel-mes-donnees-${new Date().toISOString().slice(0, 10)}.json"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(data);
+});
+
+// DELETE /api/me { confirm: "SUPPRIMER" } — suppression définitive du compte (droit à l'effacement).
+meRouter.delete('/', async (req, res) => {
+  const { user } = currentSession(res);
+  const confirm = (req.body ?? {}).confirm as unknown;
+  if (confirm !== 'SUPPRIMER' && confirm !== 'DELETE') {
+    res.status(400).json({ error: 'Confirmation manquante.' });
+    return;
+  }
+  await deleteAccount(user.id);
   res.status(204).end();
 });

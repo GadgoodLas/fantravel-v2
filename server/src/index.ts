@@ -4,6 +4,7 @@ import { Server } from 'socket.io';
 import { createApp } from './app';
 import { attachRealtime } from './realtime';
 import { startMeetupReminders } from './services/matchNotifications';
+import { startRetention } from './services/retention';
 
 const httpServer = createServer(createApp());
 
@@ -12,6 +13,9 @@ attachRealtime(new Server(httpServer));
 
 // Rappels « rendez-vous dans 1 h », vérifiés chaque minute.
 startMeetupReminders();
+
+// Effacement des données arrivées au bout de leur durée de conservation.
+startRetention();
 
 const port = Number(process.env.PORT ?? 3001);
 httpServer.listen(port, () => {

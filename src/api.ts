@@ -241,6 +241,7 @@ export const api = {
     }),
   me: () => request<Me>('GET', '/api/me'),
   updateMe: (changes: { locale?: 'fr' | 'en'; homeCity?: string | null }) => request<Me>('PATCH', '/api/me', changes),
+  deleteAccount: (confirm: string) => requestEmpty('DELETE', '/api/me', { confirm }),
   joinClub: (clubId: string) => request<Me>('PUT', '/api/me/club', { clubId }),
   subscribePush: (subscription: PushSubscriptionJSON) => requestEmpty('POST', '/api/me/push', subscription),
   unsubscribePush: (endpoint: string) => requestEmpty('DELETE', '/api/me/push', { endpoint }),

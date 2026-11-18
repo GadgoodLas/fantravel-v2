@@ -10,6 +10,7 @@ import { currentSession, requireAuth } from '../middleware/requireAuth';
 import { emitToRoom } from '../realtime';
 import { activeMute, isActiveModerator, membershipOf } from '../services/matchRoom';
 import { isUuid } from '../utils/ids';
+import { forgetPostImage } from '../services/account';
 
 export const REPORT_REASON_MAX = 200;
 export const MUTE_HOURS = [0, 24, 168] as const;
@@ -57,7 +58,10 @@ async function loadTarget(type: TargetType, id: string): Promise<Target | null> 
 
 async function removeTarget(t: Target): Promise<void> {
   const now = new Date();
-  if (t.type === 'post') await db.update(post).set({ deletedAt: now }).where(eq(post.id, t.id));
+  if (t.type === 'post') {
+    await db.update(post).set({ deletedAt: now, imageUrl: null }).where(eq(post.id, t.id));
+    forgetPostImage(t.imageUrl);
+  }
   else if (t.type === 'comment') await db.update(postComment).set({ deletedAt: now }).where(eq(postComment.id, t.id));
   else {
     await db.update(message).set({ deletedAt: now }).where(eq(message.id, t.id));

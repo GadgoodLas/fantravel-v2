@@ -9,6 +9,7 @@ import { post, postComment, postReaction, user } from '../db/schema';
 import { currentSession, optionalSession, requireAuth } from '../middleware/requireAuth';
 import { isUuid } from '../utils/ids';
 import { isActiveModerator, membershipOf, rejectIfMuted } from '../services/matchRoom';
+import { forgetPostImage } from '../services/account';
 import {
   IMAGE_TYPES,
   isOwnImagePath,
@@ -191,7 +192,7 @@ export const postsRouter = Router();
 async function loadPost(postId: unknown) {
   if (!isUuid(postId)) return null;
   const [row] = await db
-    .select({ id: post.id, clubId: post.clubId, authorId: post.authorId })
+    .select({ id: post.id, clubId: post.clubId, authorId: post.authorId, imageUrl: post.imageUrl })
     .from(post)
     .where(and(eq(post.id, postId), isNull(post.deletedAt)))
     .limit(1);
@@ -210,7 +211,9 @@ postsRouter.delete('/:postId', requireAuth, async (req, res) => {
     res.status(403).json({ error: 'Seul l’auteur ou un modérateur peut supprimer ce post.' });
     return;
   }
-  await db.update(post).set({ deletedAt: new Date() }).where(eq(post.id, target.id));
+  // Le texte reste masqué en base (traces de modération) ; la photo, elle, est effacée du stockage.
+  await db.update(post).set({ deletedAt: new Date(), imageUrl: null }).where(eq(post.id, target.id));
+  forgetPostImage(target.imageUrl);
   res.status(204).end();
 });
 

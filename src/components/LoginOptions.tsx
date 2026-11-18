@@ -68,6 +68,17 @@ export function LoginOptions() {
           )}
         </>
       )}
+      <p className="text-xs leading-relaxed text-muted">
+        {t('legal.consent.before')}{' '}
+        <a href="/conditions.html" target="_blank" rel="noreferrer" className="text-sky underline">
+          {t('legal.terms')}
+        </a>{' '}
+        {t('legal.and')}{' '}
+        <a href="/confidentialite.html" target="_blank" rel="noreferrer" className="text-sky underline">
+          {t('legal.privacy')}
+        </a>
+        .
+      </p>
     </div>
   );
 }

@@ -3,7 +3,7 @@
 // - Fichiers compilés (/assets/…, noms uniques) : depuis le cache, téléchargés une seule fois.
 // - Quelques lectures d'API utiles au stade : réseau d'abord, cache en secours.
 // Jamais en cache : connexion (/api/auth), temps réel (/socket.io), écritures (POST, PUT…).
-const VERSION = 'v2';
+const VERSION = 'v3';
 const SHELL = `ft-shell-${VERSION}`;
 const ASSETS = `ft-assets-${VERSION}`;
 const API = 'ft-api';
@@ -65,6 +65,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/auth') || url.pathname.startsWith('/socket.io')) return;
 
+  // Téléchargement de « Mes données » et autres réponses d'API ouvertes directement : jamais mises en cache.
+  if (request.mode === 'navigate' && url.pathname.startsWith('/api/')) return;
   if (request.mode === 'navigate') {
     event.respondWith(networkFirst(request, SHELL, '/'));
   } else if (url.pathname.startsWith('/assets/')) {

@@ -54,6 +54,10 @@ export async function keepOffline(matchId: string, clubId: string): Promise<bool
 export async function clearOfflineData(): Promise<void> {
   try {
     window.localStorage.removeItem(SAVED_KEY);
+    // Brouillons et messages en attente : liés au compte, ils ne restent pas sur l'appareil après déconnexion.
+    for (const key of Object.keys(window.localStorage)) {
+      if (key.startsWith('ft.draft.') || key.startsWith('ft.pending.')) window.localStorage.removeItem(key);
+    }
     navigator.serviceWorker?.controller?.postMessage('clear-api');
     if ('caches' in window) await caches.delete('ft-api');
   } catch {

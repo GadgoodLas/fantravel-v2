@@ -4,6 +4,7 @@ import { api, type ClubDetail, type Me } from '../api';
 import { authClient } from '../authClient';
 import { useI18n, type Locale } from '../i18n';
 import { clearOfflineData } from '../lib/offline';
+import { describeError } from '../lib/errors';
 import { disablePush, enablePush, pushState, type PushState } from '../lib/push';
 import { ClubLogo } from './ClubLogo';
 import { LoginOptions } from './LoginOptions';
@@ -27,6 +28,24 @@ export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub }: Prop
   }, [onClose]);
 
   const [view, setView] = useState<'main' | 'reports' | 'admin'>('main');
+  const [deleting, setDeleting] = useState<'closed' | 'confirm' | 'busy'>('closed');
+  const [deleteWord, setDeleteWord] = useState('');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  async function deleteAccount() {
+    setDeleting('busy');
+    setDeleteError(null);
+    try {
+      await disablePush().catch(() => undefined);
+      await api.deleteAccount(deleteWord.trim());
+      await clearOfflineData();
+      await authClient.signOut().catch(() => undefined);
+      window.location.assign('/');
+    } catch (err) {
+      setDeleteError(describeError(err, t));
+      setDeleting('confirm');
+    }
+  }
   const [push, setPush] = useState<PushState | null>(null);
   const [pushBusy, setPushBusy] = useState(false);
   useEffect(() => {
@@ -169,6 +188,47 @@ export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub }: Prop
         )}
 
         {signedIn && (
+          <section className="mb-6">
+            <h3 className="mb-2 text-sm font-semibold tracking-wide text-muted uppercase">{t('profile.data')}</h3>
+            <div className="flex flex-col gap-2 rounded-2xl bg-night-2 p-3">
+              <a href="/api/me/export" download className="flex h-11 items-center justify-center rounded-full bg-night-3 text-sm">
+                {t('profile.data.export')}
+              </a>
+              {deleting === 'closed' ? (
+                <button type="button" onClick={() => setDeleting('confirm')} className="h-11 text-sm text-danger">
+                  {t('profile.data.delete')}
+                </button>
+              ) : (
+                <div className="flex flex-col gap-2 pt-1">
+                  <p className="text-sm text-muted">{t('profile.data.deleteExplain')}</p>
+                  <input
+                    value={deleteWord}
+                    onChange={(e) => setDeleteWord(e.target.value)}
+                    aria-label={t('profile.data.delete')}
+                    autoCapitalize="characters"
+                    className="h-11 rounded-xl border border-line bg-night px-3 text-base text-white focus:border-sky focus:outline-none"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <button type="button" onClick={() => setDeleting('closed')} className="h-11 rounded-full bg-night-3 text-sm">
+                      {t('common.cancel')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deleting === 'busy' || deleteWord.trim() !== t('profile.data.deleteWord')}
+                      onClick={deleteAccount}
+                      className="h-11 rounded-full bg-red-600 text-sm font-semibold text-white disabled:opacity-50"
+                    >
+                      {t('profile.data.deleteConfirm')}
+                    </button>
+                  </div>
+                  {deleteError && <p className="text-sm text-danger">{deleteError}</p>}
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {signedIn && (
           <button
             type="button"
             onClick={async () => {
@@ -183,6 +243,14 @@ export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub }: Prop
             {t('profile.logout')}
           </button>
         )}
+        <p className="mt-6 flex justify-center gap-4 text-xs text-muted">
+          <a href="/conditions.html" target="_blank" rel="noreferrer" className="underline">
+            {t('legal.terms')}
+          </a>
+          <a href="/confidentialite.html" target="_blank" rel="noreferrer" className="underline">
+            {t('legal.privacy')}
+          </a>
+        </p>
           </>
         )}
       </div>
