@@ -1,4 +1,4 @@
-// Nomme (ou retire) un modérateur vérifié, en attendant l'écran de vérification (étape 8).
+// Nomme (ou retire) un modérateur vérifié à la main (secours ; d'habitude : écran Admin → Vérifications).
 //
 //   npm run mod:grant -- ton@email.com            → modérateur de son club jusqu'au 31 juillet
 //   npm run mod:grant -- ton@email.com --revoke   → redevient simple supporter
@@ -6,12 +6,8 @@ import 'dotenv/config';
 import { eq } from 'drizzle-orm';
 import { db, pool } from '../src/db/client';
 import { club, clubMember, user } from '../src/db/schema';
+import { endOfSeason } from '../src/services/season';
 
-// Fin de saison : 31 juillet qui suit (les coupes 2026-27 se terminent avant).
-function endOfSeason(now = new Date()): Date {
-  const year = now.getUTCMonth() >= 7 ? now.getUTCFullYear() + 1 : now.getUTCFullYear();
-  return new Date(Date.UTC(year, 6, 31, 23, 59, 59));
-}
 
 async function main() {
   const email = process.argv[2]?.trim().toLowerCase();

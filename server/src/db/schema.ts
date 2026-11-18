@@ -22,6 +22,8 @@ export const regionEnum = pgEnum('region', ['europe', 'africa', 'south_america']
 export const memberRoleEnum = pgEnum('member_role', ['fan', 'moderator']);
 export const verificationMethodEnum = pgEnum('verification_method', ['proof', 'sponsor', 'partner']);
 export const verificationStatusEnum = pgEnum('verification_status', ['pending', 'approved', 'rejected']);
+export const reportTargetEnum = pgEnum('report_target', ['post', 'comment', 'message']);
+export const reportResolutionEnum = pgEnum('report_resolution', ['removed', 'dismissed']);
 export const attendanceStatusEnum = pgEnum('attendance_status', ['going', 'at_stadium']);
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
@@ -167,6 +169,8 @@ export const clubMember = pgTable(
     joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
     verifiedUntil: timestamp('verified_until', { withTimezone: true }),
     verificationMethod: verificationMethodEnum('verification_method'),
+    // Mis en sourdine par un modérateur : lecture seule jusqu'à cette date.
+    mutedUntil: timestamp('muted_until', { withTimezone: true }),
   },
   (t) => [primaryKey({ columns: [t.userId, t.clubId] })],
 );
@@ -288,3 +292,26 @@ export const pushSubscription = pgTable('push_subscription', {
   auth: text('auth').notNull(),
   createdAt: createdAt(),
 });
+
+// ---------- Modération ----------
+
+// Signalement d'un post, d'un commentaire ou d'un message, traité par les modérateurs du club.
+export const report = pgTable(
+  'report',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    clubId: uuid('club_id').notNull().references(() => club.id),
+    targetType: reportTargetEnum('target_type').notNull(),
+    targetId: uuid('target_id').notNull(),
+    reporterId: text('reporter_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    reason: text('reason'),
+    createdAt: createdAt(),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    resolvedBy: text('resolved_by').references(() => user.id),
+    resolution: reportResolutionEnum('resolution'),
+  },
+  (t) => [
+    uniqueIndex('report_target_reporter_idx').on(t.targetType, t.targetId, t.reporterId),
+    index('report_club_open_idx').on(t.clubId, t.resolvedAt),
+  ],
+);

@@ -4,6 +4,7 @@ import { db } from '../db/client';
 import { club, clubMember, pushSubscription, user as userTable } from '../db/schema';
 import { currentSession, requireAuth } from '../middleware/requireAuth';
 import { isUuid } from '../utils/ids';
+import { isAdminEmail } from './verification';
 
 export const meRouter = Router();
 
@@ -33,12 +34,13 @@ async function loadProfile(userId: string) {
       logoUrl: club.logoUrl,
       role: clubMember.role,
       verifiedUntil: clubMember.verifiedUntil,
+      mutedUntil: clubMember.mutedUntil,
     })
     .from(clubMember)
     .innerJoin(club, eq(clubMember.clubId, club.id))
     .where(eq(clubMember.userId, userId));
 
-  return { ...u, clubs };
+  return { ...u, isAdmin: isAdminEmail(u?.email), clubs };
 }
 
 // GET /api/me — profil minimal + club(s) de l'utilisateur

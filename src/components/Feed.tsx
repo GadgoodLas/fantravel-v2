@@ -6,6 +6,7 @@ import { useOnline } from '../lib/offline';
 import { useI18n } from '../i18n';
 import { prepareImage } from '../lib/image';
 import { Avatar } from './Avatar';
+import { ReportButton } from './ReportButton';
 
 const POST_MAX = 500;
 const COMMENT_MAX = 300;
@@ -197,7 +198,7 @@ function PostCard({ post, canInteract, signedIn, onRequestLogin, onChange, onDel
 
   return (
     <article className="rounded-2xl bg-night-2 p-4">
-      <header className="flex items-center gap-3">
+      <header className="flex flex-wrap items-center gap-3">
         <Avatar name={post.author.name} image={post.author.image} size={36} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{post.author.name || '—'}</p>
@@ -205,10 +206,12 @@ function PostCard({ post, canInteract, signedIn, onRequestLogin, onChange, onDel
             {relativeTime(post.createdAt)}
           </time>
         </div>
-        {post.canDelete && (
+        {post.canDelete ? (
           <button type="button" onClick={remove} className="h-9 px-2 text-xs text-muted active:text-danger">
             {t('feed.delete')}
           </button>
+        ) : (
+          canInteract && <ReportButton type="post" id={post.id} className="h-9 px-2" />
         )}
       </header>
 
@@ -319,15 +322,17 @@ function Comments({ postId, canInteract, signedIn, onRequestLogin, onCountChange
         <div key={c.id} className="flex gap-2">
           <Avatar name={c.author.name} image={c.author.image} size={28} />
           <div className="min-w-0 flex-1 rounded-xl bg-night-3 px-3 py-2">
-            <div className="flex items-baseline gap-2">
+            <div className="flex flex-wrap items-baseline gap-2">
               <span className="truncate text-xs font-semibold">{c.author.name || '—'}</span>
               <time dateTime={c.createdAt} className="shrink-0 text-xs text-muted">
                 {relativeTime(c.createdAt)}
               </time>
-              {c.canDelete && (
+              {c.canDelete ? (
                 <button type="button" onClick={() => remove(c.id)} className="ml-auto text-xs text-muted active:text-danger">
                   {t('feed.delete')}
                 </button>
+              ) : (
+                canInteract && <ReportButton type="comment" id={c.id} className="ml-auto" />
               )}
             </div>
             <p className="mt-0.5 text-sm break-words whitespace-pre-wrap">{c.body}</p>

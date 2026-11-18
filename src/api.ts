@@ -40,7 +40,8 @@ export interface Me {
   image: string | null;
   homeCity: string | null;
   locale: 'fr' | 'en';
-  clubs: (ClubRef & { role: 'fan' | 'moderator'; verifiedUntil: string | null })[];
+  isAdmin: boolean;
+  clubs: (ClubRef & { role: 'fan' | 'moderator'; verifiedUntil: string | null; mutedUntil: string | null })[];
 }
 
 export interface Author {
@@ -128,10 +129,41 @@ export interface StadiumInput {
 export interface MatchRoom {
   match: { id: string; kickoffAt: string; isMatchDay: boolean };
   goingCount: number;
-  viewer: { signedIn: boolean; isMember: boolean; isModerator: boolean; attendance: AttendanceStatus | null };
+  viewer: { userId: string | null; signedIn: boolean; isMember: boolean; isModerator: boolean; attendance: AttendanceStatus | null };
   attendees: Attendee[];
   meetups: Meetup[];
   messages: ChatMessage[];
+}
+
+export type ReportTarget = 'post' | 'comment' | 'message';
+
+export interface ReportItem {
+  type: ReportTarget;
+  id: string;
+  count: number;
+  reasons: string[];
+  firstReportedAt: string;
+  body: string;
+  imageUrl: string | null;
+  postId: string | null;
+  matchId: string | null;
+  author: Author & { mutedUntil: string | null };
+}
+
+export type VerificationStatus = 'none' | 'pending' | 'rejected' | 'approved';
+
+export interface VerificationState {
+  status: VerificationStatus;
+  verifiedUntil: string | null;
+  uploadsEnabled: boolean;
+}
+
+export interface PendingVerification {
+  id: string;
+  createdAt: string;
+  proofUrl: string | null;
+  user: { id: string; name: string; email: string; image: string | null };
+  club: { id: string; name: string; logoUrl: string | null };
 }
 
 export interface AppConfig {
@@ -174,6 +206,16 @@ async function requestEmpty(method: string, url: string, body?: unknown): Promis
   await send(method, url, body);
 }
 
+// Envoi d'une image brute (déjà réduite par l'app).
+async function sendImage<T>(url: string, image: Blob): Promise<T> {
+  const res = await safeFetch(url, { method: 'POST', headers: { 'Content-Type': image.type }, body: image });
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new ApiError(data.error ?? `Erreur ${res.status}`, res.status);
+  }
+  return (await res.json()) as T;
+}
+
 async function send(method: string, url: string, body?: unknown): Promise<Response> {
   const res = await safeFetch(url, {
     method,
@@ -208,18 +250,7 @@ export const api = {
   createPost: (clubId: string, body: string, imagePath?: string) =>
     request<FeedPost>('POST', `/api/clubs/${clubId}/posts`, { body, imagePath }),
   // La photo part seule, brute (déjà réduite par l'app) ; on publie ensuite avec son chemin.
-  uploadPostImage: async (clubId: string, image: Blob) => {
-    const res = await safeFetch(`/api/clubs/${clubId}/posts/images`, {
-      method: 'POST',
-      headers: { 'Content-Type': image.type },
-      body: image,
-    });
-    if (!res.ok) {
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new ApiError(data.error ?? `Erreur ${res.status}`, res.status);
-    }
-    return (await res.json()) as { path: string; url: string };
-  },
+  uploadPostImage: (clubId: string, image: Blob) => sendImage<{ path: string; url: string }>(`/api/clubs/${clubId}/posts/images`, image),
   deletePost: (postId: string) => requestEmpty('DELETE', `/api/posts/${postId}`),
   setReaction: (postId: string, on: boolean) => requestEmpty(on ? 'PUT' : 'DELETE', `/api/posts/${postId}/reaction`),
   comments: (postId: string) => request<PostComment[]>('GET', `/api/posts/${postId}/comments`),
@@ -242,4 +273,21 @@ export const api = {
 
   deleteComment: (postId: string, commentId: string) =>
     requestEmpty('DELETE', `/api/posts/${postId}/comments/${commentId}`),
+  deleteMessage: (matchId: string, clubId: string, messageId: string) =>
+    requestEmpty('DELETE', `/api/matches/${matchId}/messages/${messageId}?clubId=${clubId}`),
+
+  // Modération
+  report: (type: ReportTarget, id: string, reason?: string) => requestEmpty('POST', '/api/reports', { type, id, reason }),
+  reports: (clubId: string) => request<ReportItem[]>('GET', `/api/clubs/${clubId}/reports`),
+  resolveReport: (type: ReportTarget, id: string, action: 'remove' | 'dismiss') =>
+    requestEmpty('POST', '/api/reports/resolve', { type, id, action }),
+  muteMember: (clubId: string, userId: string, hours: 0 | 24 | 168) =>
+    request<{ mutedUntil: string | null }>('POST', `/api/clubs/${clubId}/members/${userId}/mute`, { hours }),
+
+  // Vérification des modérateurs
+  verification: (clubId: string) => request<VerificationState>('GET', `/api/clubs/${clubId}/verification`),
+  sendVerificationProof: (clubId: string, image: Blob) => sendImage<{ status: 'pending' }>(`/api/clubs/${clubId}/verification`, image),
+  pendingVerifications: () => request<PendingVerification[]>('GET', '/api/admin/verifications'),
+  decideVerification: (id: string, approve: boolean) =>
+    request<{ status: 'approved' | 'rejected' }>('POST', `/api/admin/verifications/${id}`, { approve }),
 };

@@ -8,7 +8,7 @@ import { db } from '../db/client';
 import { post, postComment, postReaction, user } from '../db/schema';
 import { currentSession, optionalSession, requireAuth } from '../middleware/requireAuth';
 import { isUuid } from '../utils/ids';
-import { isActiveModerator, membershipOf } from '../services/matchRoom';
+import { isActiveModerator, membershipOf, rejectIfMuted } from '../services/matchRoom';
 import {
   IMAGE_TYPES,
   isOwnImagePath,
@@ -117,7 +117,9 @@ clubPostsRouter.post(
       res.status(503).json({ error: 'L’envoi de photos n’est pas encore activé.' });
       return;
     }
-    if (!(await membership(me.id, clubId))) return forbidden(res);
+    const writer = await membership(me.id, clubId);
+    if (!writer) return forbidden(res);
+    if (rejectIfMuted(res, writer)) return;
 
     const bytes = Buffer.isBuffer(req.body) ? new Uint8Array(req.body) : null;
     const type = bytes ? sniffImageType(bytes) : null;
@@ -156,7 +158,9 @@ clubPostsRouter.post('/', requireAuth, async (req, res) => {
     res.status(400).json({ error: `Le post doit contenir entre 1 et ${POST_MAX_LENGTH} caractères.` });
     return;
   }
-  if (!(await membership(me.id, clubId))) return forbidden(res);
+  const writer = await membership(me.id, clubId);
+  if (!writer) return forbidden(res);
+  if (rejectIfMuted(res, writer)) return;
   if (tooFast(`post:${me.id}`, 20_000)) {
     res.status(429).json({ error: 'Attends quelques secondes avant de reposter.' });
     return;
@@ -280,7 +284,9 @@ postsRouter.post('/:postId/comments', requireAuth, async (req, res) => {
     res.status(400).json({ error: `Le commentaire doit contenir entre 1 et ${COMMENT_MAX_LENGTH} caractères.` });
     return;
   }
-  if (!(await membership(me.id, target.clubId))) return forbidden(res);
+  const writer = await membership(me.id, target.clubId);
+  if (!writer) return forbidden(res);
+  if (rejectIfMuted(res, writer)) return;
   if (tooFast(`comment:${me.id}`, 5_000)) {
     res.status(429).json({ error: 'Attends quelques secondes avant de recommenter.' });
     return;

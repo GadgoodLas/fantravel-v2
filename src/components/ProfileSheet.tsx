@@ -7,6 +7,7 @@ import { clearOfflineData } from '../lib/offline';
 import { disablePush, enablePush, pushState, type PushState } from '../lib/push';
 import { ClubLogo } from './ClubLogo';
 import { LoginOptions } from './LoginOptions';
+import { AdminPanel, ReportsPanel, VerificationCard } from './Moderation';
 
 interface Props {
   me: Me | null;
@@ -25,6 +26,7 @@ export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub }: Prop
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  const [view, setView] = useState<'main' | 'reports' | 'admin'>('main');
   const [push, setPush] = useState<PushState | null>(null);
   const [pushBusy, setPushBusy] = useState(false);
   useEffect(() => {
@@ -68,6 +70,11 @@ export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub }: Prop
             {t('common.close')}
           </button>
         </div>
+
+        {view === 'reports' && club && <ReportsPanel clubId={club.id} onBack={() => setView('main')} />}
+        {view === 'admin' && <AdminPanel onBack={() => setView('main')} />}
+        {view === 'main' && (
+          <>
 
         {signedIn && me ? (
           <div className="mb-6 flex items-center gap-3">
@@ -119,6 +126,18 @@ export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub }: Prop
           </div>
         </section>
 
+        {signedIn && club && (
+          <section className="mb-6">
+            <h3 className="mb-2 text-sm font-semibold tracking-wide text-muted uppercase">{t('profile.moderation')}</h3>
+            <VerificationCard clubId={club.id} onOpenReports={() => setView('reports')} />
+            {me?.isAdmin && (
+              <button type="button" onClick={() => setView('admin')} className="mt-2 h-11 w-full rounded-full border border-line text-sm">
+                🛡️ {t('profile.admin')}
+              </button>
+            )}
+          </section>
+        )}
+
         {signedIn && push && (
           <section className="mb-6">
             <h3 className="mb-2 text-sm font-semibold tracking-wide text-muted uppercase">{t('profile.notifications')}</h3>
@@ -163,6 +182,8 @@ export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub }: Prop
           >
             {t('profile.logout')}
           </button>
+        )}
+          </>
         )}
       </div>
     </div>

@@ -7,7 +7,7 @@ import { db } from '../db/client';
 import { attendance, club, clubMember, match, meetup, meetupVote, message, stadium, user } from '../db/schema';
 import { currentSession, optionalSession, requireAuth } from '../middleware/requireAuth';
 import { emitToRoom } from '../realtime';
-import { isActiveModerator, isMatchDay, matchForClub, membershipOf } from '../services/matchRoom';
+import { isActiveModerator, isMatchDay, matchForClub, membershipOf, rejectIfMuted } from '../services/matchRoom';
 import { isUuid } from '../utils/ids';
 import { cleanBody } from './posts';
 import { inBackground } from '../services/background';
@@ -83,6 +83,7 @@ matchesRouter.get('/:matchId/room', async (req, res) => {
     match: { id: m.id, kickoffAt: m.kickoffAt, isMatchDay: isMatchDay(m.kickoffAt) },
     goingCount,
     viewer: {
+      userId: viewerId,
       signedIn: Boolean(viewerId),
       isMember: Boolean(membership),
       isModerator: isActiveModerator(membership),
@@ -257,10 +258,12 @@ matchesRouter.post('/:matchId/messages', requireAuth, async (req, res) => {
     res.status(404).json({ error: 'Salon introuvable.' });
     return;
   }
-  if (!(await membershipOf(me.id, p.clubId))) {
+  const writer = await membershipOf(me.id, p.clubId);
+  if (!writer) {
     res.status(403).json({ error: 'Réservé aux membres du club.' });
     return;
   }
+  if (rejectIfMuted(res, writer)) return;
 
   const author = { id: me.id, name: me.name, image: me.image ?? null };
   if (clientId) {
@@ -299,6 +302,33 @@ matchesRouter.post('/:matchId/messages', requireAuth, async (req, res) => {
     notifyChatMessage({ matchId, clubId, authorId: me.id, authorName: me.name || '—', body: body.slice(0, 120) }),
   );
   res.status(201).json(payload);
+});
+
+// DELETE /api/matches/:matchId/messages/:messageId?clubId — l'auteur ou un modérateur vérifié du club.
+matchesRouter.delete('/:matchId/messages/:messageId', requireAuth, async (req, res) => {
+  const { user: me } = currentSession(res);
+  const p = ids(req);
+  const messageId = req.params.messageId;
+  if (!p || !isUuid(messageId)) {
+    res.status(404).json({ error: 'Message introuvable.' });
+    return;
+  }
+  const [row] = await db
+    .select({ id: message.id, authorId: message.authorId })
+    .from(message)
+    .where(and(eq(message.id, messageId), eq(message.matchId, p.matchId), eq(message.clubId, p.clubId), isNull(message.deletedAt)))
+    .limit(1);
+  if (!row) {
+    res.status(404).json({ error: 'Message introuvable.' });
+    return;
+  }
+  if (row.authorId !== me.id && !isActiveModerator(await membershipOf(me.id, p.clubId))) {
+    res.status(403).json({ error: 'Seul l’auteur ou un modérateur peut supprimer ce message.' });
+    return;
+  }
+  await db.update(message).set({ deletedAt: new Date() }).where(eq(message.id, row.id));
+  emitToRoom(p.matchId, p.clubId, 'message:delete', { id: row.id });
+  res.status(204).end();
 });
 
 // ---------- Fiche du stade ----------

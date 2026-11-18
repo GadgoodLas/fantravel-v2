@@ -8,6 +8,7 @@ import { getSocket } from '../lib/socket';
 import { keepOffline, offlineSavedAt, offlineSupported } from '../lib/offline';
 import { Avatar } from './Avatar';
 import { MatchCard } from './MatchCard';
+import { ReportButton } from './ReportButton';
 
 const MESSAGE_MAX = 300;
 
@@ -109,11 +110,14 @@ function MemberRoom({ room, matchId, clubId, setRoom }: MemberRoomProps) {
         .then((meetups) => setRoom((r) => (r ? { ...r, meetups } : r)))
         .catch(() => undefined);
     };
+    const onDelete = ({ id }: { id: string }) =>
+      setRoom((r) => (r ? { ...r, messages: r.messages.filter((x) => x.id !== id) } : r));
     const onDisconnect = () => setConnected(false);
 
     socket.on('connect', join);
     socket.on('disconnect', onDisconnect);
     socket.on('message:new', onMessage);
+    socket.on('message:delete', onDelete);
     socket.on('attendance:update', onAttendance);
     socket.on('meetup:update', onMeetups);
     if (socket.connected) join();
@@ -124,6 +128,7 @@ function MemberRoom({ room, matchId, clubId, setRoom }: MemberRoomProps) {
       socket.off('connect', join);
       socket.off('disconnect', onDisconnect);
       socket.off('message:new', onMessage);
+      socket.off('message:delete', onDelete);
       socket.off('attendance:update', onAttendance);
       socket.off('meetup:update', onMeetups);
     };
@@ -134,7 +139,7 @@ function MemberRoom({ room, matchId, clubId, setRoom }: MemberRoomProps) {
       <AttendanceButtons room={room} matchId={matchId} clubId={clubId} setRoom={setRoom} />
       <Meetups room={room} matchId={matchId} clubId={clubId} setRoom={setRoom} />
       <Attendees attendees={room.attendees} />
-      <Chat messages={room.messages} matchId={matchId} clubId={clubId} connected={connected} setRoom={setRoom} />
+      <Chat messages={room.messages} viewerId={room.viewer.userId} isModerator={room.viewer.isModerator} matchId={matchId} clubId={clubId} connected={connected} setRoom={setRoom} />
     </>
   );
 }
@@ -364,6 +369,8 @@ function Attendees({ attendees }: { attendees: Attendee[] }) {
 
 interface ChatProps {
   messages: ChatMessage[];
+  viewerId: string | null;
+  isModerator: boolean;
   matchId: string;
   clubId: string;
   connected: boolean;
@@ -384,7 +391,7 @@ function newClientId(): string {
   }
 }
 
-function Chat({ messages, matchId, clubId, connected, setRoom }: ChatProps) {
+function Chat({ messages, viewerId, isModerator, matchId, clubId, connected, setRoom }: ChatProps) {
   const { t, locale } = useI18n();
   const storageKey = `ft.pending.${matchId}.${clubId}`;
   const [text, setText] = useState('');
@@ -467,6 +474,16 @@ function Chat({ messages, matchId, clubId, connected, setRoom }: ChatProps) {
     if (result !== 'retry') setPending((p) => p.filter((x) => x.clientId !== item.clientId));
   }
 
+  async function remove(id: string) {
+    if (!window.confirm(t('chat.deleteConfirm'))) return;
+    try {
+      await api.deleteMessage(matchId, clubId, id);
+      setRoom((r) => (r ? { ...r, messages: r.messages.filter((x) => x.id !== id) } : r));
+    } catch (err) {
+      setError(describeError(err, t));
+    }
+  }
+
   const hour = (d: string) => new Date(d).toLocaleTimeString(locale === 'fr' ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
 
   return (
@@ -482,11 +499,18 @@ function Chat({ messages, matchId, clubId, connected, setRoom }: ChatProps) {
           <li key={m.id} className="flex gap-2">
             <Avatar name={m.author.name} image={m.author.image} size={28} />
             <div className="min-w-0 flex-1">
-              <div className="flex items-baseline gap-2">
+              <div className="flex flex-wrap items-baseline gap-2">
                 <span className="truncate text-xs font-semibold">{m.author.name || '—'}</span>
                 <time dateTime={m.createdAt} className="shrink-0 text-xs text-muted">
                   {hour(m.createdAt)}
                 </time>
+                {m.author.id === viewerId || isModerator ? (
+                  <button type="button" onClick={() => remove(m.id)} className="ml-auto text-xs text-muted active:text-danger">
+                    {t('feed.delete')}
+                  </button>
+                ) : (
+                  <ReportButton type="message" id={m.id} className="ml-auto" />
+                )}
               </div>
               <p className="text-sm break-words whitespace-pre-wrap">{m.body}</p>
             </div>

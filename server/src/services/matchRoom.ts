@@ -15,7 +15,7 @@ export async function matchForClub(matchId: string, clubId: string) {
 
 export async function membershipOf(userId: string, clubId: string) {
   const [row] = await db
-    .select({ role: clubMember.role, verifiedUntil: clubMember.verifiedUntil })
+    .select({ role: clubMember.role, verifiedUntil: clubMember.verifiedUntil, mutedUntil: clubMember.mutedUntil })
     .from(clubMember)
     .where(and(eq(clubMember.userId, userId), eq(clubMember.clubId, clubId)))
     .limit(1);
@@ -29,6 +29,19 @@ export async function isMember(userId: string, clubId: string): Promise<boolean>
 // Modérateur = rôle « moderator » ET vérification encore valide.
 export function isActiveModerator(m: { role: string; verifiedUntil: Date | null } | null, now = new Date()): boolean {
   return Boolean(m && m.role === 'moderator' && m.verifiedUntil && m.verifiedUntil.getTime() > now.getTime());
+}
+
+// Sourdine en cours : date de fin, sinon null.
+export function activeMute(m: { mutedUntil: Date | null } | null, now = new Date()): Date | null {
+  return m?.mutedUntil && m.mutedUntil.getTime() > now.getTime() ? m.mutedUntil : null;
+}
+
+// Réponse 403 « en sourdine » si besoin ; renvoie true si l'écriture est bloquée.
+export function rejectIfMuted(res: { status: (code: number) => { json: (body: unknown) => unknown } }, m: { mutedUntil: Date | null } | null): boolean {
+  const until = activeMute(m);
+  if (!until) return false;
+  res.status(403).json({ error: 'Un modérateur t’a mis en lecture seule pour le moment.', mutedUntil: until.toISOString() });
+  return true;
 }
 
 // « Je suis au stade » n'a de sens que le jour du match : de 6 h avant à 3 h après le coup d'envoi.

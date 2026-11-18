@@ -3,6 +3,9 @@
 // Seul le serveur écrit, avec la clé secrète (jamais envoyée à l'app).
 
 export const BUCKET = process.env.SUPABASE_BUCKET?.trim() || 'post-images';
+// Justificatifs des modérateurs (photo de l'abonnement) : bucket PRIVÉ, lu seulement via un lien signé
+// de courte durée par l'administrateur, et supprimé dès la décision.
+export const PROOF_BUCKET = process.env.SUPABASE_PROOF_BUCKET?.trim() || 'verification-proofs';
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 export const IMAGE_TYPES = { 'image/jpeg': 'jpg', 'image/webp': 'webp' } as const;
 export type ImageType = keyof typeof IMAGE_TYPES;
@@ -53,10 +56,10 @@ export function publicImageUrl(path: string): string {
   return `${c.url}/storage/v1/object/public/${BUCKET}/${path}`;
 }
 
-export async function uploadImage(path: string, bytes: Uint8Array, contentType: ImageType): Promise<void> {
+export async function uploadImage(path: string, bytes: Uint8Array, contentType: ImageType, bucket = BUCKET): Promise<void> {
   const c = config();
   if (!c) throw new Error('Supabase Storage non configuré.');
-  const res = await fetch(`${c.url}/storage/v1/object/${BUCKET}/${path}`, {
+  const res = await fetch(`${c.url}/storage/v1/object/${bucket}/${path}`, {
     method: 'POST',
     headers: { ...authHeaders(c.key), 'Content-Type': contentType, 'Cache-Control': 'max-age=31536000', 'x-upsert': 'false' },
     // Copie dans un ArrayBuffer propre : c'est ce que fetch accepte comme corps binaire.
@@ -68,22 +71,48 @@ export async function uploadImage(path: string, bytes: Uint8Array, contentType: 
   }
 }
 
-// Crée le bucket s'il n'existe pas (script `npm run storage:setup`).
-export async function ensureBucket(): Promise<'created' | 'exists'> {
+// Lien de lecture temporaire vers un fichier d'un bucket privé.
+export async function signedUrl(bucket: string, path: string, expiresInSeconds = 600): Promise<string> {
+  const c = config();
+  if (!c) throw new Error('Supabase Storage non configuré.');
+  const res = await fetch(`${c.url}/storage/v1/object/sign/${bucket}/${path}`, {
+    method: 'POST',
+    headers: { ...authHeaders(c.key), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ expiresIn: expiresInSeconds }),
+  });
+  if (!res.ok) throw new Error(`Lien signé refusé (HTTP ${res.status}).`);
+  const { signedURL } = (await res.json()) as { signedURL: string };
+  return `${c.url}/storage/v1${signedURL}`;
+}
+
+// Supprime des fichiers (sans erreur s'ils n'existent déjà plus).
+export async function removeObjects(bucket: string, paths: string[]): Promise<void> {
+  const c = config();
+  if (!c || paths.length === 0) return;
+  const res = await fetch(`${c.url}/storage/v1/object/${bucket}`, {
+    method: 'DELETE',
+    headers: { ...authHeaders(c.key), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prefixes: paths }),
+  });
+  if (!res.ok) throw new Error(`Suppression refusée (HTTP ${res.status}).`);
+}
+
+// Crée un bucket s'il n'existe pas (script `npm run storage:setup`).
+export async function ensureBucket(id = BUCKET, isPublic = true): Promise<'created' | 'exists'> {
   const c = config();
   if (!c) throw new Error('SUPABASE_URL et SUPABASE_SECRET_KEY (ou SUPABASE_SERVICE_ROLE_KEY) sont requis.');
   const headers = { ...authHeaders(c.key), 'Content-Type': 'application/json' };
 
-  const existing = await fetch(`${c.url}/storage/v1/bucket/${BUCKET}`, { headers });
+  const existing = await fetch(`${c.url}/storage/v1/bucket/${id}`, { headers });
   if (existing.ok) return 'exists';
 
   const res = await fetch(`${c.url}/storage/v1/bucket`, {
     method: 'POST',
     headers,
     body: JSON.stringify({
-      id: BUCKET,
-      name: BUCKET,
-      public: true,
+      id,
+      name: id,
+      public: isPublic,
       file_size_limit: MAX_IMAGE_BYTES,
       allowed_mime_types: Object.keys(IMAGE_TYPES),
     }),

@@ -10,6 +10,8 @@ import { clubsRouter } from './routes/clubs';
 import { meRouter } from './routes/me';
 import { clubPostsRouter, postsRouter } from './routes/posts';
 import { matchesRouter } from './routes/matches';
+import { clubModerationRouter, reportsRouter } from './routes/moderation';
+import { adminRouter, clubVerificationRouter } from './routes/verification';
 
 // L'app Express sans `listen`, pour pouvoir la tester avec supertest.
 export function createApp() {
@@ -35,10 +37,14 @@ export function createApp() {
   });
 
   app.use('/api/clubs/:clubId/posts', clubPostsRouter);
+  app.use('/api/clubs/:clubId/verification', clubVerificationRouter);
+  app.use('/api/clubs/:clubId', clubModerationRouter);
   app.use('/api/clubs', clubsRouter);
   app.use('/api/posts', postsRouter);
   app.use('/api/matches', matchesRouter);
   app.use('/api/me', meRouter);
+  app.use('/api/reports', reportsRouter);
+  app.use('/api/admin', adminRouter);
 
   // Erreurs : un message lisible côté app, le détail dans la console serveur.
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
