@@ -14,6 +14,9 @@ services:
     # Migrations puis démarrage.
     startCommand: npm start
     healthCheckPath: /api/health
+    # Domaine de l'app (Render ajoute www.fantravel.app et sa redirection, et gère le HTTPS).
+    domains:
+      - fantravel.app
     envVars:
       - key: NODE_ENV
         value: production

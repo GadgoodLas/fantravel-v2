@@ -23,6 +23,16 @@ export function createApp() {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
+  // Adresse officielle (CANONICAL_URL, ex. https://fantravel.app) : toute autre adresse du même
+  // serveur (fantravel.onrender.com) y redirige, pour une seule adresse, une seule session.
+  const canonical = process.env.CANONICAL_URL ? new URL(process.env.CANONICAL_URL) : null;
+  if (canonical) {
+    app.use((req, res, next) => {
+      if (req.hostname === canonical.hostname || req.path === '/api/health') return next();
+      res.redirect(301, `${canonical.origin}${req.originalUrl}`);
+    });
+  }
+
   // Better Auth doit passer AVANT express.json() : il lit le corps des requêtes lui-même.
   app.all('/api/auth/{*any}', toNodeHandler(auth));
 
