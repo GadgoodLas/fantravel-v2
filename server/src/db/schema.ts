@@ -409,3 +409,14 @@ export const visitDaily = pgTable('visit_daily', {
   // Visiteurs connectés à un compte ce jour-là (le reste : visiteurs sans compte).
   signedInVisitors: integer('signed_in_visitors').notNull().default(0),
 });
+
+// D'où arrivent les visiteurs (lien ?src=… : vidéo, flyer, partage…), compté par jour, sans identifiant.
+export const visitSource = pgTable(
+  'visit_source',
+  {
+    day: text('day').notNull(),
+    source: text('source').notNull(),
+    arrivals: integer('arrivals').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.source] })],
+);

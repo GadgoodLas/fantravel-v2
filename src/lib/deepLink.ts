@@ -1,0 +1,69 @@
+// Liens partagés, lus une fois à l'ouverture de l'app (avant le premier affichage) :
+//   /m/<match>?c=<club>  → un déplacement : club choisi (si aucun), onglet Déplacement ;
+//   /c/<club>            → une invitation : club choisi (si aucun), onglet Mon club ;
+//   ?src=<source>        → d'où vient la visite (vidéo, flyer, partage…), comptée anonymement.
+// Un club déjà choisi n'est jamais remplacé en silence. L'adresse est ensuite nettoyée (« / »).
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function read(key: string): unknown {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw === null ? null : JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function write(key: string, value: unknown) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // stockage indisponible : le lien ouvre simplement l'app
+  }
+}
+
+export function applyDeepLink(): void {
+  const url = new URL(window.location.href);
+  const src = url.searchParams.get('src');
+  if (src) {
+    try {
+      window.sessionStorage.setItem('ft.src', src);
+    } catch {
+      // ignoré
+    }
+  }
+
+  const matchLink = url.pathname.match(/^\/m\/([^/]+)\/?$/);
+  const clubLink = url.pathname.match(/^\/c\/([^/]+)\/?$/);
+  const clubId = matchLink ? url.searchParams.get('c') : clubLink ? clubLink[1] : null;
+
+  if (clubId && UUID.test(clubId) && !read('ft.clubId')) {
+    write('ft.clubId', clubId);
+    // Nouveau venu : on passe le choix du club, il arrive sur « rejoins les supporters ».
+    if (read('ft.onboarding') !== 'done') write('ft.onboarding', 'account');
+  }
+  if (matchLink) write('ft.tab', 'trip');
+  if (clubLink) write('ft.tab', 'club');
+
+  if (matchLink || clubLink || src) window.history.replaceState(null, '', '/');
+}
+
+// Source de la visite, à transmettre une seule fois.
+export function takeSource(): string | null {
+  try {
+    const src = window.sessionStorage.getItem('ft.src');
+    if (src) window.sessionStorage.removeItem('ft.src');
+    return src;
+  } catch {
+    return null;
+  }
+}
+
+// Liens à partager (avec leur source, pour savoir ce qui marche).
+export function matchShareUrl(matchId: string, clubId: string): string {
+  return `${window.location.origin}/m/${matchId}?c=${clubId}&src=partage`;
+}
+
+export function clubInviteUrl(clubId: string): string {
+  return `${window.location.origin}/c/${clubId}?src=invitation`;
+}

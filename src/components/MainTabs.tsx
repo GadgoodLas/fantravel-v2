@@ -2,6 +2,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { getSocket } from '../lib/socket';
 import { countPageView } from '../lib/audience';
+import { clubInviteUrl } from '../lib/deepLink';
+import { ShareButton } from './ShareButton';
 import { api, type ClubDetail, type Me, type NextMatch } from '../api';
 import { useI18n } from '../i18n';
 import { useStoredState } from '../lib/storage';
@@ -193,6 +195,14 @@ function ClubTab({ club, clubId, next, signedIn, refreshKey, onRequestLogin }: C
             <p className="mt-1 text-sm text-muted">{membersText}</p>
           </div>
         </section>
+      )}
+      {club && (
+        <ShareButton
+          url={clubInviteUrl(club.id)}
+          title={t('share.inviteTitle', { club: club.name })}
+          text={t('share.inviteText', { club: club.name })}
+          label={t('share.invite')}
+        />
       )}
 
       <section>

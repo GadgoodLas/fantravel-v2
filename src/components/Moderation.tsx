@@ -538,6 +538,20 @@ function StatsPanel() {
       </section>
 
       <section className="rounded-2xl bg-night-2 p-3">
+        <h4 className="mb-1 text-sm font-semibold">{t('stats.sources')}</h4>
+        <p className="mb-2 text-xs text-muted">{t('stats.sourcesHint')}</p>
+        {stats.sources.length === 0 && <p className="text-sm text-muted">—</p>}
+        <ul className="flex flex-col gap-1 text-sm">
+          {stats.sources.map((s) => (
+            <li key={s.source} className="flex gap-2">
+              <span className="min-w-0 flex-1 truncate font-mono">{s.source}</span>
+              <span className="tabular-nums">{s.arrivals}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="rounded-2xl bg-night-2 p-3">
         <h4 className="mb-2 text-sm font-semibold">{t('stats.topClubs')}</h4>
         {stats.topClubs.length === 0 && <p className="text-sm text-muted">—</p>}
         <ol className="flex flex-col gap-1 text-sm">

@@ -14,6 +14,7 @@ export function testHooksEnabled(): boolean {
 export const testOutbox = new Map<string, string>();
 
 const TABLES = [
+  'visit_source',
   'visit_unique',
   'visit_salt',
   'visit_daily',

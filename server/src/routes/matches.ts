@@ -351,7 +351,7 @@ export function optionalText(value: unknown, max: number): string | null | undef
 }
 
 // Le stade d'un match : celui du match, sinon le stade habituel du club qui reçoit.
-async function stadiumForMatch(matchId: string) {
+export async function stadiumForMatch(matchId: string) {
   const [m] = await db
     .select({ id: match.id, stadiumId: match.stadiumId, homeClubId: match.homeClubId, awayClubId: match.awayClubId, homeStadiumId: club.stadiumId })
     .from(match)

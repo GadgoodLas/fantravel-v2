@@ -5,6 +5,8 @@ import { useI18n } from '../i18n';
 import { describeError } from '../lib/errors';
 import { keepOffline, offlineSavedAt, offlineSupported } from '../lib/offline';
 import { MatchCard } from './MatchCard';
+import { ShareButton } from './ShareButton';
+import { matchShareUrl } from '../lib/deepLink';
 
 interface Props {
   clubId: string;
@@ -37,6 +39,12 @@ export function TripTab({ clubId, next }: Props) {
     <div className="flex flex-col gap-4">
       <h1 className="text-2xl font-bold">{title}</h1>
       <MatchCard match={next} />
+      <ShareButton
+        url={matchShareUrl(next.id, clubId)}
+        title={title}
+        text={t('share.tripText', { match: `${next.home.name} – ${next.away.name}` })}
+        label={t('share.trip')}
+      />
 
       {sheet === null && <div className="h-40 animate-pulse rounded-2xl bg-night-2" aria-hidden="true" />}
 

@@ -2,9 +2,9 @@
 import { Router } from 'express';
 import { count, countDistinct, desc, eq, gte, isNull, sql } from 'drizzle-orm';
 import { db } from '../db/client';
-import { attendance, club, clubMember, feedback, meetup, message, post, postComment, session, user, visitDaily } from '../db/schema';
+import { attendance, club, clubMember, feedback, meetup, message, post, postComment, session, user, visitDaily, visitSource } from '../db/schema';
 import { optionalSession } from '../middleware/requireAuth';
-import { recordVisit } from '../services/audience';
+import { cleanSource, recordArrival, recordVisit } from '../services/audience';
 
 export const visitRouter = Router();
 
@@ -14,7 +14,10 @@ visitRouter.post('/', async (req, res) => {
   try {
     const signedIn = Boolean(await optionalSession(req));
     const ip = String(req.headers['cf-connecting-ip'] ?? req.ip ?? '');
-    await recordVisit({ ip, userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300), signedIn });
+    const userAgent = String(req.headers['user-agent'] ?? '').slice(0, 300);
+    await recordVisit({ ip, userAgent, signedIn });
+    const source = cleanSource((req.body ?? {}).src);
+    if (source) await recordArrival(source, userAgent);
   } catch (err) {
     console.error('Mesure d’audience :', err);
   }
@@ -73,6 +76,14 @@ adminStatsRouter.get('/', async (_req, res) => {
     .orderBy(desc(count()))
     .limit(10);
 
+  const sources = await db
+    .select({ source: visitSource.source, arrivals: sql<number>`sum(${visitSource.arrivals})::int` })
+    .from(visitSource)
+    .where(gte(visitSource.day, days[0]))
+    .groupBy(visitSource.source)
+    .orderBy(desc(sql`2`))
+    .limit(20);
+
   const byDay = <T extends { day: string }>(rows: T[]) => new Map(rows.map((r) => [r.day, r]));
   const s = byDay(signups);
   const p = byDay(posted);
@@ -89,6 +100,7 @@ adminStatsRouter.get('/', async (_req, res) => {
       posts: Number(p.get(day)?.value ?? 0),
     })),
     topClubs: topClubs.map((c) => ({ ...c, members: Number(c.members) })),
+    sources: sources.map((s) => ({ source: s.source, arrivals: Number(s.arrivals) })),
   });
 });
 

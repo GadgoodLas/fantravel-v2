@@ -17,6 +17,7 @@ import { adminRouter, clubVerificationRouter } from './routes/verification';
 import { testHooksEnabled, testHooksRouter } from './routes/testHooks';
 import { feedbackRouter } from './routes/feedback';
 import { visitRouter } from './routes/stats';
+import { defaultMeta, renderShell, shareRouter } from './routes/share';
 
 // L'app Express sans `listen`, pour pouvoir la tester avec supertest.
 export function createApp() {
@@ -83,10 +84,12 @@ export function createApp() {
         },
       }),
     );
-    // Toute autre page : l'app (le routage se fait côté navigateur).
-    app.get('/{*any}', (_req, res) => {
+    // Liens partagés (/m/… un match, /c/… un club) : l'app avec un aperçu propre au lien.
+    app.use(shareRouter(dist));
+    // Toute autre page : l'app (le routage se fait côté navigateur), avec l'aperçu par défaut.
+    app.get('/{*any}', (req, res) => {
       res.setHeader('Cache-Control', 'no-cache');
-      res.sendFile(resolve(dist, 'index.html'));
+      res.type('html').send(renderShell(dist, defaultMeta(req.path)));
     });
   }
 

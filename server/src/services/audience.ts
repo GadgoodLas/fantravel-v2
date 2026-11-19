@@ -3,7 +3,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { lt, sql } from 'drizzle-orm';
 import { db } from '../db/client';
-import { visitDaily, visitSalt, visitUnique } from '../db/schema';
+import { visitDaily, visitSalt, visitSource, visitUnique } from '../db/schema';
 
 const BOT = /bot|crawl|spider|slurp|preview|monitor|headless|lighthouse|curl|wget|python|axios|node-fetch|render/i;
 
@@ -48,4 +48,20 @@ export async function forgetPastVisitors(now = new Date()): Promise<number> {
   const gone = await db.delete(visitUnique).where(lt(visitUnique.day, today)).returning({ day: visitUnique.day });
   await db.delete(visitSalt).where(lt(visitSalt.day, today));
   return gone.length;
+}
+
+// Source de la visite (?src=…) : lettres, chiffres, tirets ; 30 caractères au plus. Sinon ignorée.
+export function cleanSource(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const s = raw.trim().toLowerCase();
+  return /^[a-z0-9][a-z0-9_-]{0,29}$/.test(s) ? s : null;
+}
+
+// Une arrivée par un lien suivi (l'app ne l'envoie qu'une fois par visite).
+export async function recordArrival(source: string, userAgent: string, now = new Date()): Promise<void> {
+  if (isBot(userAgent)) return;
+  await db
+    .insert(visitSource)
+    .values({ day: dayOf(now), source, arrivals: 1 })
+    .onConflictDoUpdate({ target: [visitSource.day, visitSource.source], set: { arrivals: sql`${visitSource.arrivals} + 1` } });
 }
