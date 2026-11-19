@@ -89,6 +89,11 @@ export const auth = betterAuth({
         }),
       ]
     : [],
+  // Derrière le proxy de Render (et son CDN), l'adresse du visiteur arrive dans ces en-têtes :
+  // sans eux, la limite de tentatives de connexion serait commune à tout le monde.
+  advanced: {
+    ipAddress: { ipAddressHeaders: ['cf-connecting-ip', 'x-forwarded-for'] },
+  },
   session: {
     expiresIn: 60 * 60 * 24 * 30, // 30 jours : on reste connecté entre deux matchs
     updateAge: 60 * 60 * 24, // prolongée au plus une fois par jour
