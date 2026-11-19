@@ -1,0 +1,73 @@
+# Sauvegarde quotidienne de la base de production (Supabase gratuit : pas de sauvegarde incluse).
+# Copie complète (pg_dump), compressée puis chiffrée (AES-256) avec BACKUP_PASSPHRASE,
+# gardée 30 jours dans les « artifacts » de cette exécution. Sans la phrase secrète, la copie est illisible.
+# Restauration : docs/SAUVEGARDE.md.
+# Secrets requis : PROD_DATABASE_URL (déjà utilisé par l'import) et BACKUP_PASSPHRASE.
+name: Sauvegarde de la base
+
+on:
+  schedule:
+    - cron: '23 2 * * *' # chaque nuit vers 3 h 23 (heure de Paris en hiver)
+  workflow_dispatch:
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Vérifier les secrets
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$PASSPHRASE" ]; then
+            echo "::error::Secrets PROD_DATABASE_URL et BACKUP_PASSPHRASE requis (Settings → Secrets → Actions)."
+            exit 1
+          fi
+          if [ ${#PASSPHRASE} -lt 20 ]; then
+            echo "::error::BACKUP_PASSPHRASE trop courte (20 caractères minimum)."
+            exit 1
+          fi
+
+      - name: Copie, compression et chiffrement
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          FILE="fantravel-$(date -u +%Y-%m-%d).sql.gz.gpg"
+          # pg_dump récent (compatible avec toutes les versions plus anciennes de Postgres).
+          # Seules les données de l'app (schéma public + historique des migrations), pas les schémas internes de Supabase.
+          docker run --rm -e DATABASE_URL postgres:18-alpine \
+            sh -c 'pg_dump "$DATABASE_URL" --no-owner --no-privileges --schema=public --schema=drizzle' \
+            | gzip -9 \
+            | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 \
+                  -o "$FILE" 3<<<"$PASSPHRASE"
+          SIZE=$(stat -c %s "$FILE")
+          echo "Sauvegarde : $FILE ($SIZE octets)"
+          if [ "$SIZE" -lt 1000 ]; then
+            echo "::error::Sauvegarde anormalement petite."
+            exit 1
+          fi
+          echo "FILE=$FILE" >> "$GITHUB_ENV"
+
+      - name: Vérifier que la copie se relit
+        env:
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          gpg --batch --pinentry-mode loopback --passphrase-fd 3 -d "$FILE" 3<<<"$PASSPHRASE" 2>/dev/null \
+            | gunzip | grep -q 'CREATE TABLE public.club'
+          echo "Copie déchiffrée et relue : OK"
+
+      - name: Conserver 30 jours
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.FILE }}
+          path: ${{ env.FILE }}
+          retention-days: 30
+          compression-level: 0
