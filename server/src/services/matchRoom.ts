@@ -2,6 +2,7 @@
 import { and, eq, or } from 'drizzle-orm';
 import { db } from '../db/client';
 import { clubMember, match } from '../db/schema';
+import { isAdminUser } from './admin';
 
 // Le match, s'il oppose bien ce club (à domicile ou à l'extérieur).
 export async function matchForClub(matchId: string, clubId: string) {
@@ -13,12 +14,24 @@ export async function matchForClub(matchId: string, clubId: string) {
   return row ?? null;
 }
 
-export async function membershipOf(userId: string, clubId: string) {
+export interface Membership {
+  role: 'fan' | 'moderator';
+  verifiedUntil: Date | null;
+  mutedUntil: Date | null;
+}
+
+// L'administrateur de FanTravel est membre et modérateur vérifié de tous les clubs,
+// sans être inscrit dans aucun (les compteurs de supporters ne changent pas).
+const ADMIN_MEMBERSHIP: Membership = { role: 'moderator', verifiedUntil: new Date('2999-12-31T00:00:00Z'), mutedUntil: null };
+
+export async function membershipOf(userId: string, clubId: string): Promise<Membership | null> {
   const [row] = await db
     .select({ role: clubMember.role, verifiedUntil: clubMember.verifiedUntil, mutedUntil: clubMember.mutedUntil })
     .from(clubMember)
     .where(and(eq(clubMember.userId, userId), eq(clubMember.clubId, clubId)))
     .limit(1);
+  if (row && isActiveModerator(row)) return row;
+  if (await isAdminUser(userId)) return { ...ADMIN_MEMBERSHIP };
   return row ?? null;
 }
 

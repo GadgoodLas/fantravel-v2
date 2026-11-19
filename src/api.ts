@@ -140,6 +140,8 @@ export type ReportTarget = 'post' | 'comment' | 'message';
 export interface ReportItem {
   type: ReportTarget;
   id: string;
+  clubId: string;
+  clubName: string;
   count: number;
   reasons: string[];
   firstReportedAt: string;
@@ -156,6 +158,8 @@ export interface VerificationState {
   status: VerificationStatus;
   verifiedUntil: string | null;
   uploadsEnabled: boolean;
+  // Administrateur : modérateur de tous les clubs, sans date de fin.
+  admin?: boolean;
   challengeCode: string;
   charterVersion: number;
 }
@@ -313,6 +317,7 @@ export const api = {
   // Modération
   report: (type: ReportTarget, id: string, reason?: string) => requestEmpty('POST', '/api/reports', { type, id, reason }),
   reports: (clubId: string) => request<ReportItem[]>('GET', `/api/clubs/${clubId}/reports`),
+  allReports: () => request<ReportItem[]>('GET', '/api/admin/reports'),
   resolveReport: (type: ReportTarget, id: string, action: 'remove' | 'dismiss') =>
     requestEmpty('POST', '/api/reports/resolve', { type, id, action }),
   muteMember: (clubId: string, userId: string, hours: 0 | 24 | 168) =>

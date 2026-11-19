@@ -13,6 +13,8 @@ import { inBackground } from '../services/background';
 import { endOfSeason } from '../services/season';
 import { logModeration } from '../services/moderationLog';
 import { adminFeedbackRouter } from './feedback';
+import { openReports } from './moderation';
+import { isAdminEmail, isAdminUser } from '../services/admin';
 import {
   IMAGE_TYPES,
   isStorageConfigured,
@@ -25,15 +27,8 @@ import {
 } from '../services/storage';
 import { isUuid } from '../utils/ids';
 
-// Administrateurs : emails listés dans ADMIN_EMAILS (séparés par des virgules).
-export function isAdminEmail(email: string | null | undefined): boolean {
-  if (!email) return false;
-  const admins = (process.env.ADMIN_EMAILS ?? '')
-    .split(',')
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-  return admins.includes(email.trim().toLowerCase());
-}
+// Administrateurs : voir services/admin.ts.
+export { isAdminEmail } from '../services/admin';
 
 // ---------- Code à recopier sur la photo ----------
 // Propre à chaque supporter, club et jour, impossible à deviner (signé avec le secret du serveur).
@@ -92,6 +87,11 @@ clubVerificationRouter.get('/', async (req, res) => {
     .orderBy(desc(verificationRequest.createdAt))
     .limit(1);
 
+  // L'administrateur est modérateur partout, sans date de fin.
+  if (await isAdminUser(me.id)) {
+    res.json({ status: 'approved', verifiedUntil: null, admin: true, uploadsEnabled: isStorageConfigured(), challengeCode: '', charterVersion: CHARTER_VERSION });
+    return;
+  }
   const active = isActiveModerator(membership);
   res.json({
     status: active ? 'approved' : latest?.status === 'pending' ? 'pending' : latest?.status === 'rejected' ? 'rejected' : 'none',
@@ -192,6 +192,11 @@ adminRouter.use(requireAuth, (_req: Request, res: Response, next: NextFunction) 
     return;
   }
   next();
+});
+
+// GET /api/admin/reports — signalements ouverts de tous les clubs.
+adminRouter.get('/reports', async (_req, res) => {
+  res.json(await openReports(null, currentSession(res).user.id));
 });
 
 // Avis des testeurs (même protection administrateur).

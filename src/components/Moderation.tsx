@@ -49,7 +49,7 @@ export function VerificationCard({ clubId, onOpenReports }: { clubId: string; on
     return (
       <div className="flex flex-col gap-3 rounded-2xl bg-night-2 p-4">
         <p className="text-sm">
-          🛡️ {t('verify.approved', { date: state.verifiedUntil ? formatDate(state.verifiedUntil, locale) : '' })}
+          🛡️ {state.admin ? t('verify.adminEverywhere') : t('verify.approved', { date: state.verifiedUntil ? formatDate(state.verifiedUntil, locale) : '' })}
         </p>
         <button type="button" onClick={onOpenReports} className="h-11 rounded-full bg-night-3 text-sm font-medium">
           {t('reports.open')}
@@ -126,15 +126,15 @@ export function VerificationCard({ clubId, onOpenReports }: { clubId: string; on
   );
 }
 
-export function ReportsPanel({ clubId, onBack }: { clubId: string; onBack: () => void }) {
+// File des signalements : d'un club (modérateurs), ou de tous les clubs (administrateur, clubId absent).
+export function ReportsPanel({ clubId, onBack }: { clubId?: string; onBack?: () => void }) {
   const { t, relativeTime, locale } = useI18n();
   const [items, setItems] = useState<ReportItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setError(null);
-    api
-      .reports(clubId)
+    (clubId ? api.reports(clubId) : api.allReports())
       .then(setItems)
       .catch((err) => setError(describeError(err, t)));
   }, [clubId, t]);
@@ -151,8 +151,11 @@ export function ReportsPanel({ clubId, onBack }: { clubId: string; onBack: () =>
 
   async function mute(item: ReportItem, hours: 0 | 24 | 168) {
     try {
-      const { mutedUntil } = await api.muteMember(clubId, item.author.id, hours);
-      setItems((list) => list?.map((x) => (x.author.id === item.author.id ? { ...x, author: { ...x.author, mutedUntil } } : x)) ?? null);
+      const { mutedUntil } = await api.muteMember(item.clubId, item.author.id, hours);
+      setItems(
+        (list) =>
+          list?.map((x) => (x.author.id === item.author.id && x.clubId === item.clubId ? { ...x, author: { ...x.author, mutedUntil } } : x)) ?? null,
+      );
     } catch (err) {
       setError(describeError(err, t));
     }
@@ -160,10 +163,14 @@ export function ReportsPanel({ clubId, onBack }: { clubId: string; onBack: () =>
 
   return (
     <div className="flex flex-col gap-3">
-      <button type="button" onClick={onBack} className="self-start py-2 text-sm text-sky">
-        ← {t('common.back')}
-      </button>
-      <h3 className="text-lg font-bold">{t('reports.title')}</h3>
+      {onBack && (
+        <>
+          <button type="button" onClick={onBack} className="self-start py-2 text-sm text-sky">
+            ← {t('common.back')}
+          </button>
+          <h3 className="text-lg font-bold">{t('reports.title')}</h3>
+        </>
+      )}
       {error && <p className="text-sm text-danger">{error}</p>}
       {items === null && !error && <div className="h-24 animate-pulse rounded-2xl bg-night-2" aria-hidden="true" />}
       {items?.length === 0 && <p className="py-6 text-center text-sm text-muted">{t('reports.empty')}</p>}
@@ -171,7 +178,10 @@ export function ReportsPanel({ clubId, onBack }: { clubId: string; onBack: () =>
         <article key={`${item.type}:${item.id}`} className="flex flex-col gap-3 rounded-2xl bg-night-2 p-4">
           <header className="flex items-center gap-2">
             <Avatar name={item.author.name} image={item.author.image} size={28} />
-            <span className="min-w-0 flex-1 truncate text-sm font-semibold">{item.author.name}</span>
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold">
+              {item.author.name}
+              {!clubId && <span className="block truncate text-xs font-normal text-muted">{item.clubName}</span>}
+            </span>
             <span className="shrink-0 rounded-full bg-red-600/20 px-2 py-0.5 text-xs text-danger">
               {t(`reports.type.${item.type}`)} · {t('reports.count', { count: String(item.count) })}
             </span>
@@ -222,28 +232,44 @@ export function ReportsPanel({ clubId, onBack }: { clubId: string; onBack: () =>
 
 export function AdminPanel({ onBack }: { onBack: () => void }) {
   const { t } = useI18n();
-  const [tab, setTab] = useState<'requests' | 'moderators' | 'feedback'>('requests');
+  const [tab, setTab] = useState<'requests' | 'reports' | 'moderators' | 'feedback'>('requests');
   return (
     <div className="flex flex-col gap-3">
       <button type="button" onClick={onBack} className="self-start py-2 text-sm text-sky">
         ← {t('common.back')}
       </button>
       <h3 className="text-lg font-bold">{t('admin.title')}</h3>
-      <div className="grid grid-cols-3 gap-1 rounded-2xl bg-night-2 p-1" role="tablist">
-        {(['requests', 'moderators', 'feedback'] as const).map((k) => (
+      <div className="grid grid-cols-4 gap-1 rounded-2xl bg-night-2 p-1" role="tablist">
+        {(['requests', 'reports', 'moderators', 'feedback'] as const).map((k) => (
           <button
             key={k}
             type="button"
             role="tab"
             aria-selected={tab === k}
             onClick={() => setTab(k)}
-            className={`h-10 rounded-xl text-sm font-medium ${tab === k ? 'bg-brand text-white' : 'text-muted'}`}
+            className={`h-10 rounded-xl text-xs font-medium ${tab === k ? 'bg-brand text-white' : 'text-muted'}`}
           >
-            {t(k === 'requests' ? 'admin.tab.requests' : k === 'moderators' ? 'admin.tab.moderators' : 'admin.tab.feedback')}
+            {t(
+              k === 'requests'
+                ? 'admin.tab.requests'
+                : k === 'reports'
+                  ? 'admin.tab.reports'
+                  : k === 'moderators'
+                    ? 'admin.tab.moderators'
+                    : 'admin.tab.feedback',
+            )}
           </button>
         ))}
       </div>
-      {tab === 'requests' ? <PendingRequests /> : tab === 'moderators' ? <ModeratorsList /> : <FeedbackList />}
+      {tab === 'requests' ? (
+        <PendingRequests />
+      ) : tab === 'reports' ? (
+        <ReportsPanel />
+      ) : tab === 'moderators' ? (
+        <ModeratorsList />
+      ) : (
+        <FeedbackList />
+      )}
     </div>
   );
 }

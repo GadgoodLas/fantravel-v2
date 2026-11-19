@@ -5,7 +5,7 @@
 import { Router } from 'express';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from '../db/client';
-import { clubMember, message, post, postComment, report, user } from '../db/schema';
+import { club, clubMember, message, post, postComment, report, user } from '../db/schema';
 import { currentSession, requireAuth } from '../middleware/requireAuth';
 import { emitToRoom } from '../realtime';
 import { activeMute, isActiveModerator, membershipOf } from '../services/matchRoom';
@@ -174,28 +174,28 @@ async function requireClubModerator(req: { params: unknown }, res: Parameters<ty
 }
 
 // GET /api/clubs/:clubId/reports — signalements ouverts, regroupés par contenu (le plus ancien d'abord).
-clubModerationRouter.get('/reports', requireAuth, async (req, res) => {
-  const ctx = await requireClubModerator(req, res);
-  if (!ctx) return;
-
+// Signalements ouverts, regroupés par contenu (le plus ancien d'abord) : un club, ou tous (administrateur).
+export async function openReports(clubId: string | null, actorId: string) {
   const open = await db
-    .select({ targetType: report.targetType, targetId: report.targetId, reason: report.reason, createdAt: report.createdAt })
+    .select({ clubId: report.clubId, clubName: club.name, targetType: report.targetType, targetId: report.targetId, reason: report.reason, createdAt: report.createdAt })
     .from(report)
-    .where(and(eq(report.clubId, ctx.clubId), isNull(report.resolvedAt)))
+    .innerJoin(club, eq(report.clubId, club.id))
+    .where(clubId ? and(eq(report.clubId, clubId), isNull(report.resolvedAt)) : isNull(report.resolvedAt))
     .orderBy(asc(report.createdAt))
     .limit(500);
 
-  const groups = new Map<string, { type: TargetType; id: string; count: number; reasons: string[]; firstReportedAt: Date }>();
+  type Group = { type: TargetType; id: string; clubId: string; clubName: string; count: number; reasons: string[]; firstReportedAt: Date };
+  const groups = new Map<string, Group>();
   for (const r of open) {
     const key = `${r.targetType}:${r.targetId}`;
-    const g = groups.get(key) ?? { type: r.targetType, id: r.targetId, count: 0, reasons: [], firstReportedAt: r.createdAt };
+    const g = groups.get(key) ?? { type: r.targetType, id: r.targetId, clubId: r.clubId, clubName: r.clubName, count: 0, reasons: [], firstReportedAt: r.createdAt };
     g.count += 1;
     if (r.reason && g.reasons.length < 5) g.reasons.push(r.reason);
     groups.set(key, g);
   }
 
   const items = [];
-  const alreadyGone: { type: TargetType; id: string }[] = [];
+  const alreadyGone: Group[] = [];
   for (const g of groups.values()) {
     const t = await loadTarget(g.type, g.id);
     // Contenu déjà supprimé (par son auteur ou un autre modérateur) : on clôt sans le montrer.
@@ -208,29 +208,31 @@ clubModerationRouter.get('/reports', requireAuth, async (req, res) => {
   for (const g of alreadyGone) {
     await db
       .update(report)
-      .set({ resolvedAt: new Date(), resolvedBy: ctx.me.id, resolution: 'removed' })
+      .set({ resolvedAt: new Date(), resolvedBy: actorId, resolution: 'removed' })
       .where(and(eq(report.targetType, g.type), eq(report.targetId, g.id), isNull(report.resolvedAt)));
   }
 
   const authorIds = [...new Set(items.map((i) => i.authorId))];
   const authors = authorIds.length
     ? await db
-        .select({ id: user.id, name: user.name, image: user.image, mutedUntil: clubMember.mutedUntil })
+        .select({ id: user.id, clubId: clubMember.clubId, name: user.name, image: user.image, mutedUntil: clubMember.mutedUntil })
         .from(user)
-        .leftJoin(clubMember, and(eq(clubMember.userId, user.id), eq(clubMember.clubId, ctx.clubId)))
+        .leftJoin(clubMember, eq(clubMember.userId, user.id))
         .where(inArray(user.id, authorIds))
     : [];
-  const byId = new Map(authors.map((a) => [a.id, a]));
 
-  res.json(
-    items.map(({ authorId, ...item }) => {
-      const a = byId.get(authorId);
-      return {
-        ...item,
-        author: { id: authorId, name: a?.name ?? '—', image: a?.image ?? null, mutedUntil: activeMute(a ?? null)?.toISOString() ?? null },
-      };
-    }),
-  );
+  return items.map(({ authorId, ...item }) => {
+    const a = authors.find((x) => x.id === authorId && x.clubId === item.clubId) ?? authors.find((x) => x.id === authorId);
+    const mutedUntil = a && a.clubId === item.clubId ? activeMute(a)?.toISOString() ?? null : null;
+    return { ...item, author: { id: authorId, name: a?.name ?? '—', image: a?.image ?? null, mutedUntil } };
+  });
+}
+
+// GET /api/clubs/:clubId/reports — file d'un club, pour ses modérateurs.
+clubModerationRouter.get('/reports', requireAuth, async (req, res) => {
+  const ctx = await requireClubModerator(req, res);
+  if (!ctx) return;
+  res.json(await openReports(ctx.clubId, ctx.me.id));
 });
 
 // POST /api/clubs/:clubId/members/:userId/mute { hours: 0 | 24 | 168 } — lecture seule (0 = lever).
