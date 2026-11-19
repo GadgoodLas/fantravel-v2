@@ -78,6 +78,13 @@
       "when": 1795125000000,
       "tag": "0010_moderator_charter",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795130000000,
+      "tag": "0011_audience",
+      "breakpoints": true
     }
   ]
 }

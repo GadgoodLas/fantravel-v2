@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { api, type ClubDetail, type ClubSummary } from '../api';
 import { enablePush } from '../lib/push';
+import { countPageView } from '../lib/audience';
 import { useI18n } from '../i18n';
 import { ClubLogo } from './ClubLogo';
 import { ClubPicker } from './ClubPicker';
@@ -27,6 +28,9 @@ export function Onboarding({ step, clubId, signedIn, changingClub, onPickClub, o
   }, [step, signedIn, onStep]);
 
   const current = step === 'club' || !clubId ? 'club' : step;
+  useEffect(() => {
+    countPageView();
+  }, [current]);
   const index = current === 'club' ? 1 : current === 'account' ? 2 : 3;
 
   return (

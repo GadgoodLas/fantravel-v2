@@ -1,6 +1,7 @@
 // L'app après l'onboarding : en-tête, 3 onglets, barre du bas.
 import { useEffect, useState, type ReactNode } from 'react';
 import { getSocket } from '../lib/socket';
+import { countPageView } from '../lib/audience';
 import { api, type ClubDetail, type Me, type NextMatch } from '../api';
 import { useI18n } from '../i18n';
 import { useStoredState } from '../lib/storage';
@@ -29,6 +30,11 @@ export function MainTabs({ clubId, me, signedIn, onChangeClub }: Props) {
   const [next, setNext] = useState<NextMatch | null | undefined>(undefined);
   const [profileOpen, setProfileOpen] = useState(false);
   const online = useOnline();
+
+  // Une page vue par onglet affiché (mesure d'audience anonyme).
+  useEffect(() => {
+    countPageView();
+  }, [tab]);
 
   // Ouverture depuis une notification (« /?tab=match ») : on va sur l'onglet, puis on nettoie l'adresse.
   useEffect(() => {

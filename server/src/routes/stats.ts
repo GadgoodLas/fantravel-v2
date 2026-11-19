@@ -1,0 +1,94 @@
+// Audience anonyme (POST /api/v) et statistiques pour l'administrateur (GET /api/admin/stats).
+import { Router } from 'express';
+import { count, countDistinct, desc, eq, gte, isNull, sql } from 'drizzle-orm';
+import { db } from '../db/client';
+import { attendance, club, clubMember, feedback, meetup, message, post, postComment, session, user, visitDaily } from '../db/schema';
+import { optionalSession } from '../middleware/requireAuth';
+import { recordVisit } from '../services/audience';
+
+export const visitRouter = Router();
+
+// POST /api/v — une page vue de l'app. Aucune donnée n'est renvoyée ni stockée chez le visiteur.
+visitRouter.post('/', async (req, res) => {
+  res.status(204).end();
+  try {
+    const signedIn = Boolean(await optionalSession(req));
+    const ip = String(req.headers['cf-connecting-ip'] ?? req.ip ?? '');
+    await recordVisit({ ip, userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300), signedIn });
+  } catch (err) {
+    console.error('Mesure d’audience :', err);
+  }
+});
+
+const DAY = 86_400_000;
+const dayOf = (d: Date) => d.toISOString().slice(0, 10);
+
+// Les 30 derniers jours, du plus ancien au plus récent, jours vides compris.
+function last30Days(now: Date): string[] {
+  return Array.from({ length: 30 }, (_, i) => dayOf(new Date(now.getTime() - (29 - i) * DAY)));
+}
+
+export const adminStatsRouter = Router();
+
+adminStatsRouter.get('/', async (_req, res) => {
+  const now = new Date();
+  const days = last30Days(now);
+  const since30 = new Date(now.getTime() - 30 * DAY);
+  const since7 = new Date(now.getTime() - 7 * DAY);
+
+  const one = async <T extends { value: number }>(q: Promise<T[]>) => Number((await q)[0]?.value ?? 0);
+
+  const [users, members, followedClubs, posts, comments, messages, attendances, meetups, feedbacks, active7, active30] = await Promise.all([
+    one(db.select({ value: count() }).from(user)),
+    one(db.select({ value: count() }).from(clubMember)),
+    one(db.select({ value: countDistinct(clubMember.clubId) }).from(clubMember)),
+    one(db.select({ value: count() }).from(post).where(isNull(post.deletedAt))),
+    one(db.select({ value: count() }).from(postComment).where(isNull(postComment.deletedAt))),
+    one(db.select({ value: count() }).from(message).where(isNull(message.deletedAt))),
+    one(db.select({ value: count() }).from(attendance)),
+    one(db.select({ value: count() }).from(meetup)),
+    one(db.select({ value: count() }).from(feedback)),
+    // Actif = session utilisée sur la période (prolongée au plus une fois par jour).
+    one(db.select({ value: countDistinct(session.userId) }).from(session).where(gte(session.updatedAt, since7))),
+    one(db.select({ value: countDistinct(session.userId) }).from(session).where(gte(session.updatedAt, since30))),
+  ]);
+
+  const signups = await db
+    .select({ day: sql<string>`to_char(${user.createdAt} at time zone 'UTC', 'YYYY-MM-DD')`, value: count() })
+    .from(user)
+    .where(gte(user.createdAt, new Date(now.getTime() - 30 * DAY)))
+    .groupBy(sql`1`);
+  const posted = await db
+    .select({ day: sql<string>`to_char(${post.createdAt} at time zone 'UTC', 'YYYY-MM-DD')`, value: count() })
+    .from(post)
+    .where(gte(post.createdAt, since30))
+    .groupBy(sql`1`);
+  const visits = await db.select().from(visitDaily).where(gte(visitDaily.day, days[0]));
+
+  const topClubs = await db
+    .select({ id: club.id, name: club.name, logoUrl: club.logoUrl, members: count() })
+    .from(clubMember)
+    .innerJoin(club, eq(clubMember.clubId, club.id))
+    .groupBy(club.id, club.name, club.logoUrl)
+    .orderBy(desc(count()))
+    .limit(10);
+
+  const byDay = <T extends { day: string }>(rows: T[]) => new Map(rows.map((r) => [r.day, r]));
+  const s = byDay(signups);
+  const p = byDay(posted);
+  const v = byDay(visits);
+
+  res.json({
+    totals: { users, members, followedClubs, posts, comments, messages, attendances, meetups, feedbacks, active7, active30 },
+    daily: days.map((day) => ({
+      day,
+      visitors: v.get(day)?.visitors ?? 0,
+      signedInVisitors: v.get(day)?.signedInVisitors ?? 0,
+      pageviews: v.get(day)?.pageviews ?? 0,
+      signups: Number(s.get(day)?.value ?? 0),
+      posts: Number(p.get(day)?.value ?? 0),
+    })),
+    topClubs: topClubs.map((c) => ({ ...c, members: Number(c.members) })),
+  });
+});
+

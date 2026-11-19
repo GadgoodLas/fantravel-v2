@@ -14,6 +14,7 @@ import { endOfSeason } from '../services/season';
 import { logModeration } from '../services/moderationLog';
 import { adminFeedbackRouter } from './feedback';
 import { openReports } from './moderation';
+import { adminStatsRouter } from './stats';
 import { isAdminEmail, isAdminUser } from '../services/admin';
 import {
   IMAGE_TYPES,
@@ -198,6 +199,9 @@ adminRouter.use(requireAuth, (_req: Request, res: Response, next: NextFunction) 
 adminRouter.get('/reports', async (_req, res) => {
   res.json(await openReports(null, currentSession(res).user.id));
 });
+
+// Statistiques (même protection administrateur).
+adminRouter.use('/stats', adminStatsRouter);
 
 // Avis des testeurs (même protection administrateur).
 adminRouter.use('/feedback', adminFeedbackRouter);

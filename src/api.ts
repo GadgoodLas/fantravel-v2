@@ -203,6 +203,24 @@ export interface FeedbackItem {
   user: { id: string; name: string; email: string } | null;
 }
 
+export interface AdminStats {
+  totals: {
+    users: number;
+    members: number;
+    followedClubs: number;
+    posts: number;
+    comments: number;
+    messages: number;
+    attendances: number;
+    meetups: number;
+    feedbacks: number;
+    active7: number;
+    active30: number;
+  };
+  daily: { day: string; visitors: number; signedInVisitors: number; pageviews: number; signups: number; posts: number }[];
+  topClubs: { id: string; name: string; logoUrl: string | null; members: number }[];
+}
+
 export interface AppConfig {
   auth: { google: boolean; magicLink: boolean };
   uploads: { images: boolean };
@@ -332,6 +350,7 @@ export const api = {
     ),
   moderators: () => request<ModeratorSummary[]>('GET', '/api/admin/moderators'),
   sendFeedback: (message: string, context: string) => request<{ ok: true }>('POST', '/api/feedback', { message, context }),
+  adminStats: () => request<AdminStats>('GET', '/api/admin/stats'),
   feedbackList: () => request<FeedbackItem[]>('GET', '/api/admin/feedback'),
   markFeedback: (id: string, handled: boolean) => requestEmpty('POST', `/api/admin/feedback/${id}/handled`, { handled }),
   revokeModerator: (userId: string, clubId: string) =>

@@ -3,7 +3,7 @@
 // - ReportsPanel : file des signalements du club, pour les modérateurs ;
 // - AdminPanel : demandes de vérification à valider, pour l'administrateur de FanTravel.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, type FeedbackItem, type ModeratorSummary, type PendingVerification, type ReportItem, type VerificationState } from '../api';
+import { api, type AdminStats, type FeedbackItem, type ModeratorSummary, type PendingVerification, type ReportItem, type VerificationState } from '../api';
 import { useI18n } from '../i18n';
 import { describeError } from '../lib/errors';
 import { prepareImage } from '../lib/image';
@@ -232,25 +232,27 @@ export function ReportsPanel({ clubId, onBack }: { clubId?: string; onBack?: () 
 
 export function AdminPanel({ onBack }: { onBack: () => void }) {
   const { t } = useI18n();
-  const [tab, setTab] = useState<'requests' | 'reports' | 'moderators' | 'feedback'>('requests');
+  const [tab, setTab] = useState<'stats' | 'requests' | 'reports' | 'moderators' | 'feedback'>('stats');
   return (
     <div className="flex flex-col gap-3">
       <button type="button" onClick={onBack} className="self-start py-2 text-sm text-sky">
         ← {t('common.back')}
       </button>
       <h3 className="text-lg font-bold">{t('admin.title')}</h3>
-      <div className="grid grid-cols-4 gap-1 rounded-2xl bg-night-2 p-1" role="tablist">
-        {(['requests', 'reports', 'moderators', 'feedback'] as const).map((k) => (
+      <div className="grid grid-cols-5 gap-1 rounded-2xl bg-night-2 p-1" role="tablist">
+        {(['stats', 'requests', 'reports', 'moderators', 'feedback'] as const).map((k) => (
           <button
             key={k}
             type="button"
             role="tab"
             aria-selected={tab === k}
             onClick={() => setTab(k)}
-            className={`h-10 rounded-xl text-xs font-medium ${tab === k ? 'bg-brand text-white' : 'text-muted'}`}
+            className={`h-10 rounded-xl px-0.5 text-[11px] font-medium ${tab === k ? 'bg-brand text-white' : 'text-muted'}`}
           >
             {t(
-              k === 'requests'
+              k === 'stats'
+                ? 'admin.tab.stats'
+                : k === 'requests'
                 ? 'admin.tab.requests'
                 : k === 'reports'
                   ? 'admin.tab.reports'
@@ -261,7 +263,9 @@ export function AdminPanel({ onBack }: { onBack: () => void }) {
           </button>
         ))}
       </div>
-      {tab === 'requests' ? (
+      {tab === 'stats' ? (
+        <StatsPanel />
+      ) : tab === 'requests' ? (
         <PendingRequests />
       ) : tab === 'reports' ? (
         <ReportsPanel />
@@ -459,6 +463,93 @@ function FeedbackList() {
           </button>
         </article>
       ))}
+    </div>
+  );
+}
+
+function StatsPanel() {
+  const { t, locale } = useI18n();
+  const [stats, setStats] = useState<AdminStats | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .adminStats()
+      .then(setStats)
+      .catch((err) => setError(describeError(err, t)));
+  }, [t]);
+
+  if (error) return <p className="text-sm text-danger">{error}</p>;
+  if (!stats) return <div className="h-40 animate-pulse rounded-2xl bg-night-2" aria-hidden="true" />;
+
+  const today = stats.daily[stats.daily.length - 1];
+  const sum = (k: 'visitors' | 'signups' | 'pageviews', n: number) => stats.daily.slice(-n).reduce((a, d) => a + d[k], 0);
+  const max = Math.max(1, ...stats.daily.map((d) => d.visitors));
+  const tiles: [string, number][] = [
+    [t('stats.visitorsToday'), today.visitors],
+    [t('stats.visitors7'), sum('visitors', 7)],
+    [t('stats.users'), stats.totals.users],
+    [t('stats.signups7'), sum('signups', 7)],
+    [t('stats.active7'), stats.totals.active7],
+    [t('stats.active30'), stats.totals.active30],
+    [t('stats.clubs'), stats.totals.followedClubs],
+    [t('stats.posts'), stats.totals.posts],
+    [t('stats.messages'), stats.totals.messages],
+    [t('stats.attendances'), stats.totals.attendances],
+  ];
+  const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short' });
+
+  return (
+    <div className="flex flex-col gap-4">
+      <dl className="grid grid-cols-2 gap-2">
+        {tiles.map(([label, value]) => (
+          <div key={label} className="rounded-2xl bg-night-2 p-3">
+            <dt className="text-xs text-muted">{label}</dt>
+            <dd className="text-2xl font-bold tabular-nums">{value.toLocaleString(locale === 'fr' ? 'fr-FR' : 'en-GB')}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <section className="rounded-2xl bg-night-2 p-3">
+        <h4 className="mb-1 text-sm font-semibold">{t('stats.chartTitle')}</h4>
+        <p className="mb-3 text-xs text-muted">{t('stats.chartHint')}</p>
+        <div className="flex h-32 items-end gap-[3px]" role="img" aria-label={t('stats.chartTitle')}>
+          {stats.daily.map((d) => (
+            <div key={d.day} className="flex h-full flex-1 flex-col justify-end" title={`${dayLabel(d.day)} · ${d.visitors} · ${d.signedInVisitors}`}>
+              <div className="w-full rounded-t-sm bg-sky/40" style={{ height: `${((d.visitors - d.signedInVisitors) / max) * 100}%` }} />
+              <div className="w-full bg-brand" style={{ height: `${(d.signedInVisitors / max) * 100}%` }} />
+            </div>
+          ))}
+        </div>
+        <div className="mt-1 flex justify-between text-[10px] text-muted">
+          <span>{dayLabel(stats.daily[0].day)}</span>
+          <span>{dayLabel(today.day)}</span>
+        </div>
+        <p className="mt-2 flex gap-4 text-xs text-muted">
+          <span>
+            <span className="mr-1 inline-block size-2 rounded-sm bg-brand" aria-hidden="true" />
+            {t('stats.signedIn')}
+          </span>
+          <span>
+            <span className="mr-1 inline-block size-2 rounded-sm bg-sky/40" aria-hidden="true" />
+            {t('stats.anonymous')}
+          </span>
+        </p>
+      </section>
+
+      <section className="rounded-2xl bg-night-2 p-3">
+        <h4 className="mb-2 text-sm font-semibold">{t('stats.topClubs')}</h4>
+        {stats.topClubs.length === 0 && <p className="text-sm text-muted">—</p>}
+        <ol className="flex flex-col gap-1 text-sm">
+          {stats.topClubs.map((c, i) => (
+            <li key={c.id} className="flex gap-2">
+              <span className="w-5 text-muted tabular-nums">{i + 1}.</span>
+              <span className="min-w-0 flex-1 truncate">{c.name}</span>
+              <span className="tabular-nums">{c.members}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
     </div>
   );
 }

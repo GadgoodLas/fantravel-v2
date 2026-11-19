@@ -383,3 +383,29 @@ export const feedback = pgTable(
   },
   (t) => [index('feedback_created_idx').on(t.createdAt)],
 );
+
+// ---------- Mesure d'audience anonyme (sans cookie) ----------
+// Un visiteur unique du jour = empreinte (adresse IP + navigateur + « sel » du jour), hachée.
+// Le sel et les empreintes sont effacés le lendemain : impossible ensuite de relier une visite
+// à une personne ou de suivre quelqu'un d'un jour à l'autre. Seuls les totaux par jour restent.
+export const visitSalt = pgTable('visit_salt', {
+  day: text('day').primaryKey(), // AAAA-MM-JJ (UTC)
+  salt: text('salt').notNull(),
+});
+
+export const visitUnique = pgTable(
+  'visit_unique',
+  {
+    day: text('day').notNull(),
+    hash: text('hash').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.hash] })],
+);
+
+export const visitDaily = pgTable('visit_daily', {
+  day: text('day').primaryKey(),
+  visitors: integer('visitors').notNull().default(0),
+  pageviews: integer('pageviews').notNull().default(0),
+  // Visiteurs connectés à un compte ce jour-là (le reste : visiteurs sans compte).
+  signedInVisitors: integer('signed_in_visitors').notNull().default(0),
+});
