@@ -71,6 +71,7 @@ test('donner son avis depuis le profil, même sans compte', async ({ page }) => 
   await page.getByRole('button', { name: 'Ouvrir le profil' }).click();
   await page.getByRole('button', { name: /Donner mon avis/ }).click();
   await page.getByLabel(/Un bug, une idée/).fill('Le salon est super, mais il manque des photos.');
-  await page.getByRole('button', { name: 'Envoyer' }).click();
+  // « Envoyer » exactement : sans compte, le profil affiche aussi « Envoyer le lien » (connexion).
+  await page.getByRole('button', { name: 'Envoyer', exact: true }).click();
   await expect(page.getByText(/Ton avis est bien arrivé/)).toBeVisible();
 });
