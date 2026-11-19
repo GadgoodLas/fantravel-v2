@@ -22,6 +22,13 @@ services:
         value: production
       - key: NODE_VERSION
         value: 22.14.0
+      # Adresse officielle : connexion, liens des emails, et redirection depuis fantravel.onrender.com.
+      - key: APP_URL
+        value: https://fantravel.app
+      - key: BETTER_AUTH_URL
+        value: https://fantravel.app
+      - key: CANONICAL_URL
+        value: https://fantravel.app
       - key: DATABASE_URL
         sync: false
       - key: BETTER_AUTH_SECRET

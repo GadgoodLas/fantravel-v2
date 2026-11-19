@@ -32,13 +32,13 @@ Dépôt → Settings → Secrets and variables → Actions → New repository se
 1. render.com → New → **Blueprint** → autoriser l'accès au dépôt `fantravel-v2` → Apply.
 2. Remplir les variables demandées : `DATABASE_URL` = l'adresse Supabase, les autres = les valeurs de `.env`.
    Ne pas remplir `BETTER_AUTH_URL` ni `APP_URL` : l'adresse Render est utilisée automatiquement.
-3. Attendre le premier déploiement, noter l'adresse (`https://fantravel-xxxx.onrender.com`).
+3. Attendre le premier déploiement, noter l'adresse (`https://fantravel.app`).
 
 ## 4. Google : autoriser l'adresse en ligne
 
 console.cloud.google.com → API et services → Identifiants → client OAuth de FanTravel :
-- Origines JavaScript autorisées : `https://fantravel-xxxx.onrender.com`
-- URI de redirection autorisés : `https://fantravel-xxxx.onrender.com/api/auth/callback/google`
+- Origines JavaScript autorisées : `https://fantravel.app`
+- URI de redirection autorisés : `https://fantravel.app/api/auth/callback/google`
 
 ## 5. Premier import
 
