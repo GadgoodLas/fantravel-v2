@@ -31,6 +31,9 @@ function Shell() {
   // Vrai pendant « Changer de club » : on ne reprend pas l'ancien club du compte.
   const [changingClub, setChangingClub] = useStoredState<boolean>('ft.changingClub', false);
   const [me, setMe] = useState<Me | null>(null);
+  // Admin : club consulté sans le rejoindre (le club suivi reste inchangé).
+  const [viewClubId, setViewClubId] = useStoredState<string | null>('ft.viewClubId', null);
+  const adminViewId = me?.isAdmin && viewClubId && viewClubId !== clubId ? viewClubId : null;
 
   // Profil serveur à chaque connexion. La langue de l'appareil fait foi et est enregistrée sur le
   // compte (notifications, emails) : un nouveau compte néerlandophone ne repasse pas en français.
@@ -89,10 +92,14 @@ function Shell() {
 
   return (
     <MainTabs
-      clubId={clubId}
+      key={adminViewId ?? clubId}
+      clubId={adminViewId ?? clubId}
+      adminView={Boolean(adminViewId)}
+      onAdminView={setViewClubId}
       me={me}
       signedIn={Boolean(userId)}
       onChangeClub={() => {
+        setViewClubId(null);
         setChangingClub(true);
         setClubId(null);
         setStep('club');

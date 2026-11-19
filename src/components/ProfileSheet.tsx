@@ -10,6 +10,7 @@ import { ClubLogo } from './ClubLogo';
 import { LoginOptions } from './LoginOptions';
 import { AdminPanel, ReportsPanel, VerificationCard } from './Moderation';
 import { FeedbackForm } from './FeedbackForm';
+import { ClubPicker } from './ClubPicker';
 
 interface Props {
   me: Me | null;
@@ -17,9 +18,10 @@ interface Props {
   club: ClubDetail | null;
   onClose: () => void;
   onChangeClub: () => void;
+  onAdminView: (clubId: string | null) => void;
 }
 
-export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub }: Props) {
+export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub, onAdminView }: Props) {
   const { t, locale, setLocale } = useI18n();
 
   useEffect(() => {
@@ -28,7 +30,7 @@ export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub }: Prop
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const [view, setView] = useState<'main' | 'reports' | 'admin'>('main');
+  const [view, setView] = useState<'main' | 'reports' | 'admin' | 'viewClub'>('main');
   const [deleting, setDeleting] = useState<'closed' | 'confirm' | 'busy'>('closed');
   const [deleteWord, setDeleteWord] = useState('');
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -93,6 +95,15 @@ export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub }: Prop
 
         {view === 'reports' && club && <ReportsPanel clubId={club.id} onBack={() => setView('main')} />}
         {view === 'admin' && <AdminPanel onBack={() => setView('main')} />}
+        {view === 'viewClub' && (
+          <div className="flex flex-col gap-3">
+            <button type="button" onClick={() => setView('main')} className="h-10 self-start text-sm text-sky">
+              ← {t('common.back')}
+            </button>
+            <p className="text-sm text-muted">{t('admin.viewPick')}</p>
+            <ClubPicker onPick={(picked) => onAdminView(picked.id)} />
+          </div>
+        )}
         {view === 'main' && (
           <>
 
@@ -153,6 +164,11 @@ export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub }: Prop
             {me?.isAdmin && (
               <button type="button" onClick={() => setView('admin')} className="mt-2 h-11 w-full rounded-full border border-line text-sm">
                 🛡️ {t('profile.admin')}
+              </button>
+            )}
+            {me?.isAdmin && (
+              <button type="button" onClick={() => setView('viewClub')} className="mt-2 h-11 w-full rounded-full border border-line text-sm">
+                🔭 {t('admin.viewClub')}
               </button>
             )}
           </section>

@@ -20,12 +20,14 @@ type Tab = 'club' | 'match' | 'trip';
 
 interface Props {
   clubId: string;
+  adminView: boolean;
+  onAdminView: (clubId: string | null) => void;
   me: Me | null;
   signedIn: boolean;
   onChangeClub: () => void;
 }
 
-export function MainTabs({ clubId, me, signedIn, onChangeClub }: Props) {
+export function MainTabs({ clubId, adminView, onAdminView, me, signedIn, onChangeClub }: Props) {
   const { t } = useI18n();
   const [tab, setTab] = useStoredState<Tab>('ft.tab', 'club');
   const [club, setClub] = useState<ClubDetail | null>(null);
@@ -98,6 +100,15 @@ export function MainTabs({ clubId, me, signedIn, onChangeClub }: Props) {
         </button>
       </header>
 
+      {adminView && (
+        <div role="status" className="flex items-center gap-2 bg-sky/15 px-4 py-2 text-sm">
+          <span className="flex-1 truncate">🛡️ {t('admin.viewing', { club: club?.name ?? '…' })}</span>
+          <button type="button" onClick={() => onAdminView(null)} className="h-9 shrink-0 font-semibold text-sky">
+            {t('admin.viewBack')}
+          </button>
+        </div>
+      )}
+
       {!online && (
         <p role="status" className="bg-danger/15 px-4 py-2 text-center text-sm text-danger">
           {t('offline.banner')}
@@ -144,6 +155,10 @@ export function MainTabs({ clubId, me, signedIn, onChangeClub }: Props) {
           signedIn={signedIn}
           club={club}
           onClose={() => setProfileOpen(false)}
+          onAdminView={(id) => {
+            setProfileOpen(false);
+            onAdminView(id);
+          }}
           onChangeClub={() => {
             setProfileOpen(false);
             onChangeClub();
