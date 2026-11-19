@@ -188,6 +188,16 @@ export interface ModeratorSummary {
   recentActions: { action: ModerationAction; details: string | null; createdAt: string }[];
 }
 
+export interface FeedbackItem {
+  id: string;
+  message: string;
+  context: string | null;
+  userAgent: string | null;
+  createdAt: string;
+  handledAt: string | null;
+  user: { id: string; name: string; email: string } | null;
+}
+
 export interface AppConfig {
   auth: { google: boolean; magicLink: boolean };
   uploads: { images: boolean };
@@ -315,6 +325,9 @@ export const api = {
       image,
     ),
   moderators: () => request<ModeratorSummary[]>('GET', '/api/admin/moderators'),
+  sendFeedback: (message: string, context: string) => request<{ ok: true }>('POST', '/api/feedback', { message, context }),
+  feedbackList: () => request<FeedbackItem[]>('GET', '/api/admin/feedback'),
+  markFeedback: (id: string, handled: boolean) => requestEmpty('POST', `/api/admin/feedback/${id}/handled`, { handled }),
   revokeModerator: (userId: string, clubId: string) =>
     requestEmpty('POST', `/api/admin/moderators/${encodeURIComponent(userId)}/${clubId}/revoke`),
   pendingVerifications: () => request<PendingVerification[]>('GET', '/api/admin/verifications'),

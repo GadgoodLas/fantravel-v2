@@ -60,3 +60,17 @@ test('pages légales accessibles depuis la connexion', async ({ page }) => {
   await page.goto('/conditions.html');
   await expect(page.getByRole('heading', { name: 'Conditions d\'utilisation' })).toBeVisible();
 });
+
+test('donner son avis depuis le profil, même sans compte', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('searchbox', { name: 'Rechercher un club' }).fill('Olympique');
+  await page.getByRole('button', { name: HOME_CLUB }).click();
+  await page.getByRole('button', { name: 'Plus tard' }).click();
+  await page.getByRole('button', { name: /Plus tard|Continuer/ }).click();
+
+  await page.getByRole('button', { name: 'Ouvrir le profil' }).click();
+  await page.getByRole('button', { name: /Donner mon avis/ }).click();
+  await page.getByLabel(/Un bug, une idée/).fill('Le salon est super, mais il manque des photos.');
+  await page.getByRole('button', { name: 'Envoyer' }).click();
+  await expect(page.getByText(/Ton avis est bien arrivé/)).toBeVisible();
+});

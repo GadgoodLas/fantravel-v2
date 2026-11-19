@@ -15,6 +15,7 @@ import { matchesRouter } from './routes/matches';
 import { clubModerationRouter, reportsRouter } from './routes/moderation';
 import { adminRouter, clubVerificationRouter } from './routes/verification';
 import { testHooksEnabled, testHooksRouter } from './routes/testHooks';
+import { feedbackRouter } from './routes/feedback';
 
 // L'app Express sans `listen`, pour pouvoir la tester avec supertest.
 export function createApp() {
@@ -61,6 +62,7 @@ export function createApp() {
   app.use('/api/me', meRouter);
   app.use('/api/reports', reportsRouter);
   app.use('/api/admin', adminRouter);
+  app.use('/api/feedback', feedbackRouter);
   if (testHooksEnabled()) app.use('/api/test', testHooksRouter);
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Introuvable.' });

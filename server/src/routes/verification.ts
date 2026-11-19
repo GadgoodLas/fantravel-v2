@@ -12,6 +12,7 @@ import { notifyUsers } from '../services/push';
 import { inBackground } from '../services/background';
 import { endOfSeason } from '../services/season';
 import { logModeration } from '../services/moderationLog';
+import { adminFeedbackRouter } from './feedback';
 import {
   IMAGE_TYPES,
   isStorageConfigured,
@@ -176,6 +177,9 @@ adminRouter.use(requireAuth, (_req: Request, res: Response, next: NextFunction) 
   }
   next();
 });
+
+// Avis des testeurs (même protection administrateur).
+adminRouter.use('/feedback', adminFeedbackRouter);
 
 // GET /api/admin/verifications — demandes en attente, avec un lien de 10 minutes vers chaque photo.
 adminRouter.get('/verifications', async (_req, res) => {

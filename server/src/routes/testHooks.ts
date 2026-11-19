@@ -14,6 +14,7 @@ export function testHooksEnabled(): boolean {
 export const testOutbox = new Map<string, string>();
 
 const TABLES = [
+  'feedback',
   'moderation_log',
   'api_usage',
   'report',

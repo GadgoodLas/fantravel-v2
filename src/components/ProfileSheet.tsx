@@ -9,6 +9,7 @@ import { disablePush, enablePush, pushState, type PushState } from '../lib/push'
 import { ClubLogo } from './ClubLogo';
 import { LoginOptions } from './LoginOptions';
 import { AdminPanel, ReportsPanel, VerificationCard } from './Moderation';
+import { FeedbackForm } from './FeedbackForm';
 
 interface Props {
   me: Me | null;
@@ -243,6 +244,9 @@ export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub }: Prop
             {t('profile.logout')}
           </button>
         )}
+        <section className="mt-6">
+          <FeedbackForm clubName={club?.name ?? null} />
+        </section>
         <p className="mt-6 flex justify-center gap-4 text-xs text-muted">
           <a href="/conditions.html" target="_blank" rel="noreferrer" className="underline">
             {t('legal.terms')}

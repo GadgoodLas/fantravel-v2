@@ -3,7 +3,7 @@
 // - ReportsPanel : file des signalements du club, pour les modérateurs ;
 // - AdminPanel : demandes de vérification à valider, pour l'administrateur de FanTravel.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, type ModeratorSummary, type PendingVerification, type ReportItem, type VerificationState } from '../api';
+import { api, type FeedbackItem, type ModeratorSummary, type PendingVerification, type ReportItem, type VerificationState } from '../api';
 import { useI18n } from '../i18n';
 import { describeError } from '../lib/errors';
 import { prepareImage } from '../lib/image';
@@ -204,15 +204,15 @@ export function ReportsPanel({ clubId, onBack }: { clubId: string; onBack: () =>
 
 export function AdminPanel({ onBack }: { onBack: () => void }) {
   const { t } = useI18n();
-  const [tab, setTab] = useState<'requests' | 'moderators'>('requests');
+  const [tab, setTab] = useState<'requests' | 'moderators' | 'feedback'>('requests');
   return (
     <div className="flex flex-col gap-3">
       <button type="button" onClick={onBack} className="self-start py-2 text-sm text-sky">
         ← {t('common.back')}
       </button>
       <h3 className="text-lg font-bold">{t('admin.title')}</h3>
-      <div className="grid grid-cols-2 gap-2 rounded-2xl bg-night-2 p-1" role="tablist">
-        {(['requests', 'moderators'] as const).map((k) => (
+      <div className="grid grid-cols-3 gap-1 rounded-2xl bg-night-2 p-1" role="tablist">
+        {(['requests', 'moderators', 'feedback'] as const).map((k) => (
           <button
             key={k}
             type="button"
@@ -221,11 +221,11 @@ export function AdminPanel({ onBack }: { onBack: () => void }) {
             onClick={() => setTab(k)}
             className={`h-10 rounded-xl text-sm font-medium ${tab === k ? 'bg-brand text-white' : 'text-muted'}`}
           >
-            {t(k === 'requests' ? 'admin.tab.requests' : 'admin.tab.moderators')}
+            {t(k === 'requests' ? 'admin.tab.requests' : k === 'moderators' ? 'admin.tab.moderators' : 'admin.tab.feedback')}
           </button>
         ))}
       </div>
-      {tab === 'requests' ? <PendingRequests /> : <ModeratorsList />}
+      {tab === 'requests' ? <PendingRequests /> : tab === 'moderators' ? <ModeratorsList /> : <FeedbackList />}
     </div>
   );
 }
@@ -372,6 +372,49 @@ function ModeratorsList() {
           </article>
         );
       })}
+    </div>
+  );
+}
+
+function FeedbackList() {
+  const { t, relativeTime } = useI18n();
+  const [items, setItems] = useState<FeedbackItem[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .feedbackList()
+      .then(setItems)
+      .catch((err) => setError(describeError(err, t)));
+  }, [t]);
+
+  async function toggle(item: FeedbackItem) {
+    const handled = !item.handledAt;
+    try {
+      await api.markFeedback(item.id, handled);
+      setItems((list) => list?.map((x) => (x.id === item.id ? { ...x, handledAt: handled ? new Date().toISOString() : null } : x)) ?? null);
+    } catch (err) {
+      setError(describeError(err, t));
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {error && <p className="text-sm text-danger">{error}</p>}
+      {items === null && !error && <div className="h-24 animate-pulse rounded-2xl bg-night-2" aria-hidden="true" />}
+      {items?.length === 0 && <p className="py-6 text-center text-sm text-muted">{t('admin.noFeedback')}</p>}
+      {items?.map((f) => (
+        <article key={f.id} className={`flex flex-col gap-2 rounded-2xl bg-night-2 p-4 ${f.handledAt ? 'opacity-60' : ''}`}>
+          <p className="text-sm break-words whitespace-pre-wrap">{f.message}</p>
+          <p className="text-xs text-muted">
+            {f.user ? `${f.user.name || '—'} · ${f.user.email}` : t('admin.feedbackAnonymous')} · {relativeTime(f.createdAt)}
+          </p>
+          {f.context && <p className="text-xs break-words text-muted">{f.context}</p>}
+          <button type="button" onClick={() => toggle(f)} className="h-9 self-start rounded-full bg-night-3 px-4 text-xs">
+            {f.handledAt ? t('admin.feedbackReopen') : t('admin.feedbackDone')}
+          </button>
+        </article>
+      ))}
     </div>
   );
 }

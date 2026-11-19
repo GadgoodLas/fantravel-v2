@@ -361,3 +361,22 @@ export const moderationLog = pgTable(
   },
   (t) => [index('moderation_log_club_created_idx').on(t.clubId, t.createdAt), index('moderation_log_actor_idx').on(t.actorId)],
 );
+
+// ---------- Avis des testeurs ----------
+
+// « Donner mon avis » : bugs et idées envoyés depuis l'app (avec ou sans compte). Gardés 12 mois.
+export const feedback = pgTable(
+  'feedback',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    // Supprimé avec le compte (le message peut contenir des informations personnelles).
+    userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
+    message: text('message').notNull(),
+    // Où était la personne : onglet, club, page.
+    context: text('context'),
+    userAgent: text('user_agent'),
+    createdAt: createdAt(),
+    handledAt: timestamp('handled_at', { withTimezone: true }),
+  },
+  (t) => [index('feedback_created_idx').on(t.createdAt)],
+);

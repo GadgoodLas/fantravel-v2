@@ -5,6 +5,7 @@ import {
   attendance,
   club,
   clubMember,
+  feedback,
   match,
   meetup,
   meetupVote,
@@ -41,7 +42,7 @@ export async function exportAccount(userId: string) {
     .from(user)
     .where(eq(user.id, userId));
 
-  const [clubs, posts, comments, reactions, messages, attendances, meetupVotes, meetupsCreated, reports, verifications, devices, moderation] = await Promise.all([
+  const [clubs, posts, comments, reactions, messages, attendances, meetupVotes, meetupsCreated, reports, verifications, devices, moderation, feedbacks] = await Promise.all([
     db
       .select({ club: club.name, role: clubMember.role, joinedAt: clubMember.joinedAt, verifiedUntil: clubMember.verifiedUntil, mutedUntil: clubMember.mutedUntil })
       .from(clubMember)
@@ -77,6 +78,7 @@ export async function exportAccount(userId: string) {
       .select({ action: moderationLog.action, details: moderationLog.details, createdAt: moderationLog.createdAt })
       .from(moderationLog)
       .where(eq(moderationLog.actorId, userId)),
+    db.select({ message: feedback.message, context: feedback.context, createdAt: feedback.createdAt }).from(feedback).where(eq(feedback.userId, userId)),
   ]);
 
   return {
@@ -94,6 +96,7 @@ export async function exportAccount(userId: string) {
     moderatorVerifications: verifications,
     notificationDevices: devices.length,
     moderationActions: moderation,
+    feedback: feedbacks,
   };
 }
 
