@@ -44,7 +44,10 @@ console.cloud.google.com → API et services → Identifiants → client OAuth d
 
 GitHub → Actions → « Import des matchs » → Run workflow.
 
-## Email (lien magique)
+## Domaine et emails
 
-Avec `onboarding@resend.dev`, Resend n'envoie qu'à l'adresse du compte Resend.
-Pour les testeurs : vérifier un domaine dans Resend, puis changer `EMAIL_FROM`.
+- `fantravel.app` (OVH) : A `@` → `216.24.57.1`, CNAME `www` → `fantravel.onrender.com` (Render, HTTPS automatique).
+  L'ancienne adresse `fantravel.onrender.com` redirige vers `https://fantravel.app` (`CANONICAL_URL`).
+- Envoi (Resend, région Irlande, suivi des clics désactivé) : `EMAIL_FROM=FanTravel <connexion@fantravel.app>`.
+  Enregistrements DNS : `resend._domainkey` (TXT, DKIM), `send` et `rsend` (CNAME), `_dmarc` (TXT).
+- Réception : redirection OVH gratuite `contact@fantravel.app` → boîte personnelle (adresse des pages légales).
