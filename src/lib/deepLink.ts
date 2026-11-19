@@ -33,6 +33,10 @@ export function applyDeepLink(): void {
     }
   }
 
+  // Retour d'un lien de connexion (?lang=…) : même langue que l'appareil qui l'a demandé.
+  const lang = url.searchParams.get('lang');
+  if (lang === 'fr' || lang === 'en' || lang === 'nl') write('ft.locale', lang);
+
   const matchLink = url.pathname.match(/^\/m\/([^/]+)\/?$/);
   const clubLink = url.pathname.match(/^\/c\/([^/]+)\/?$/);
   const clubId = matchLink ? url.searchParams.get('c') : clubLink ? clubLink[1] : null;
@@ -45,7 +49,7 @@ export function applyDeepLink(): void {
   if (matchLink) write('ft.tab', 'trip');
   if (clubLink) write('ft.tab', 'club');
 
-  if (matchLink || clubLink || src) window.history.replaceState(null, '', '/');
+  if (matchLink || clubLink || src || lang) window.history.replaceState(null, '', '/');
 }
 
 // Source de la visite, à transmettre une seule fois.

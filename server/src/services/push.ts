@@ -17,7 +17,20 @@ export function pushPublicKey(): string | null {
   return vapid()?.publicKey ?? null;
 }
 
-export type Locale = 'fr' | 'en';
+export type Locale = 'fr' | 'en' | 'nl';
+
+export function toLocale(value: string | null | undefined): Locale {
+  return value === 'en' || value === 'nl' ? value : 'fr';
+}
+
+// Le texte dans la langue du destinataire.
+export function tr(locale: Locale, texts: Record<Locale, string>): string {
+  return texts[locale];
+}
+
+export function dateLocale(locale: Locale): string {
+  return locale === 'fr' ? 'fr-FR' : locale === 'nl' ? 'nl-NL' : 'en-GB';
+}
 
 export interface Notification {
   title: string;
@@ -50,7 +63,7 @@ export async function notifyUsers(userIds: string[], build: (locale: Locale) => 
   let sent = 0;
   await Promise.all(
     subs.map(async (s) => {
-      const locale: Locale = s.locale === 'en' ? 'en' : 'fr';
+      const locale = toLocale(s.locale);
       try {
         await webpush.sendNotification(
           { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },

@@ -8,7 +8,7 @@ import { db } from '../db/client';
 import { club, clubMember, moderationLog, user, verificationRequest } from '../db/schema';
 import { currentSession, requireAuth } from '../middleware/requireAuth';
 import { isActiveModerator, membershipOf } from '../services/matchRoom';
-import { notifyUsers } from '../services/push';
+import { dateLocale, notifyUsers, tr } from '../services/push';
 import { inBackground } from '../services/background';
 import { endOfSeason } from '../services/season';
 import { logModeration } from '../services/moderationLog';
@@ -281,20 +281,18 @@ adminRouter.post('/verifications/:id', async (req, res) => {
     notifyUsers([request.userId], (locale) =>
       approve
         ? {
-            title: locale === 'fr' ? '✅ Tu es modérateur vérifié' : '✅ You are a verified moderator',
-            body:
-              locale === 'fr'
-                ? `${request.clubName} · jusqu'au ${until.toLocaleDateString('fr-FR')}`
-                : `${request.clubName} · until ${until.toLocaleDateString('en-GB')}`,
+            title: tr(locale, { fr: '✅ Tu es modérateur vérifié', en: '✅ You are a verified moderator', nl: '✅ Je bent geverifieerd moderator' }),
+            body: `${request.clubName} · ${tr(locale, { fr: 'jusqu’au', en: 'until', nl: 'tot' })} ${until.toLocaleDateString(dateLocale(locale))}`,
             url: '/',
             tag: `verification-${request.clubId}`,
           }
         : {
-            title: locale === 'fr' ? 'Vérification refusée' : 'Verification declined',
-            body:
-              locale === 'fr'
-                ? 'Le justificatif n’a pas pu être validé. Tu peux en envoyer un autre depuis ton profil.'
-                : 'Your proof could not be validated. You can send another one from your profile.',
+            title: tr(locale, { fr: 'Vérification refusée', en: 'Verification declined', nl: 'Verificatie afgewezen' }),
+            body: tr(locale, {
+              fr: 'Le justificatif n’a pas pu être validé. Tu peux en envoyer un autre depuis ton profil.',
+              en: 'Your proof could not be validated. You can send another one from your profile.',
+              nl: 'Je bewijs kon niet worden goedgekeurd. Je kunt een nieuw bewijs sturen vanuit je profiel.',
+            }),
             url: '/',
             tag: `verification-${request.clubId}`,
           },

@@ -3,7 +3,7 @@ import { and, eq, gte, isNull, lte } from 'drizzle-orm';
 import { db } from '../db/client';
 import { attendance, club, meetup, meetupVote } from '../db/schema';
 import { roomMemberIds } from '../realtime';
-import { notifyUsers, shouldNotifyChat, type Locale } from './push';
+import { dateLocale, notifyUsers, shouldNotifyChat, tr, type Locale } from './push';
 
 const TAB_MATCH = '/?tab=match';
 
@@ -17,7 +17,7 @@ async function attendingMembers(matchId: string, clubId: string): Promise<string
 }
 
 function formatTime(date: Date, locale: Locale, timeZone?: string): string {
-  return date.toLocaleString(locale === 'fr' ? 'fr-FR' : 'en-GB', {
+  return date.toLocaleString(dateLocale(locale), {
     weekday: 'short',
     hour: '2-digit',
     minute: '2-digit',
@@ -29,7 +29,7 @@ function formatTime(date: Date, locale: Locale, timeZone?: string): string {
 export async function notifyMeetupCreated(m: { matchId: string; clubId: string; createdBy: string; placeName: string; meetAt: Date }) {
   const recipients = (await attendingMembers(m.matchId, m.clubId)).filter((id) => id !== m.createdBy);
   return notifyUsers(recipients, (locale) => ({
-    title: locale === 'fr' ? '📍 Rendez-vous fixé' : '📍 Meeting point set',
+    title: tr(locale, { fr: '📍 Rendez-vous fixé', en: '📍 Meeting point set', nl: '📍 Verzamelpunt bekend' }),
     body: `${m.placeName} · ${formatTime(m.meetAt, locale)}`,
     url: TAB_MATCH,
     tag: `meetup-${m.matchId}`,
@@ -50,12 +50,14 @@ export async function notifyChatMessage(m: { matchId: string; clubId: string; au
   let sent = 0;
   for (const [count, ids] of batches) {
     sent += await notifyUsers(ids, (locale) => ({
-      title: locale === 'fr' ? '💬 Salon du match' : '💬 Match room',
+      title: tr(locale, { fr: '💬 Salon du match', en: '💬 Match room', nl: '💬 Wedstrijdroom' }),
       body:
         count > 1
-          ? locale === 'fr'
-            ? `${count} nouveaux messages, dont ${m.authorName} : ${m.body}`
-            : `${count} new messages, including ${m.authorName}: ${m.body}`
+          ? tr(locale, {
+              fr: `${count} nouveaux messages, dont ${m.authorName} : ${m.body}`,
+              en: `${count} new messages, including ${m.authorName}: ${m.body}`,
+              nl: `${count} nieuwe berichten, waaronder ${m.authorName}: ${m.body}`,
+            })
           : `${m.authorName} : ${m.body}`,
       url: TAB_MATCH,
       tag: `chat-${m.matchId}`,
@@ -96,7 +98,7 @@ export async function runMeetupReminders(now = new Date()): Promise<number> {
     const minutes = Math.max(1, Math.round((m.meetAt.getTime() - now.getTime()) / 60_000));
 
     sent += await notifyUsers(recipients, (locale) => ({
-      title: locale === 'fr' ? `⏰ Rendez-vous dans ${minutes} min` : `⏰ Meetup in ${minutes} min`,
+      title: tr(locale, { fr: `⏰ Rendez-vous dans ${minutes} min`, en: `⏰ Meetup in ${minutes} min`, nl: `⏰ Verzamelen over ${minutes} min` }),
       body: `${m.placeName} · ${formatTime(m.meetAt, locale)} · ${m.clubName}`,
       url: TAB_MATCH,
       tag: `meetup-reminder-${m.id}`,

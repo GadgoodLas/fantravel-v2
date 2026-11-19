@@ -4,13 +4,13 @@
 // - AdminPanel : demandes de vérification à valider, pour l'administrateur de FanTravel.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type AdminStats, type FeedbackItem, type ModeratorSummary, type PendingVerification, type ReportItem, type VerificationState } from '../api';
-import { useI18n } from '../i18n';
+import { useI18n, dateLocale } from '../i18n';
 import { describeError } from '../lib/errors';
 import { prepareImage } from '../lib/image';
 import { Avatar } from './Avatar';
 
 function formatDate(iso: string, locale: string) {
-  return new Date(iso).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  return new Date(iso).toLocaleDateString(dateLocale(locale), { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 export function VerificationCard({ clubId, onOpenReports }: { clubId: string; onOpenReports: () => void }) {
@@ -207,7 +207,7 @@ export function ReportsPanel({ clubId, onBack }: { clubId?: string; onBack?: () 
           <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3 text-xs">
             {item.author.mutedUntil ? (
               <>
-                <span className="flex-1 text-muted">{t('reports.mutedUntil', { date: new Date(item.author.mutedUntil).toLocaleString(locale === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) })}</span>
+                <span className="flex-1 text-muted">{t('reports.mutedUntil', { date: new Date(item.author.mutedUntil).toLocaleString(dateLocale(locale), { weekday: 'short', hour: '2-digit', minute: '2-digit' }) })}</span>
                 <button type="button" onClick={() => mute(item, 0)} className="h-9 px-2 text-sky">
                   {t('reports.unmute')}
                 </button>
@@ -497,7 +497,7 @@ function StatsPanel() {
     [t('stats.messages'), stats.totals.messages],
     [t('stats.attendances'), stats.totals.attendances],
   ];
-  const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short' });
+  const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString(dateLocale(locale), { day: 'numeric', month: 'short' });
 
   return (
     <div className="flex flex-col gap-4">
@@ -505,7 +505,7 @@ function StatsPanel() {
         {tiles.map(([label, value]) => (
           <div key={label} className="rounded-2xl bg-night-2 p-3">
             <dt className="text-xs text-muted">{label}</dt>
-            <dd className="text-2xl font-bold tabular-nums">{value.toLocaleString(locale === 'fr' ? 'fr-FR' : 'en-GB')}</dd>
+            <dd className="text-2xl font-bold tabular-nums">{value.toLocaleString(dateLocale(locale))}</dd>
           </div>
         ))}
       </dl>

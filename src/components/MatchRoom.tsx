@@ -2,7 +2,7 @@
 // Réservé aux membres du club ; les autres voient le match et le nombre de présents.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError, type Attendee, type AttendanceStatus, type ChatMessage, type MatchRoom as Room, type Meetup, type NextMatch } from '../api';
-import { useI18n } from '../i18n';
+import { useI18n, dateLocale } from '../i18n';
 import { describeError } from '../lib/errors';
 import { getSocket } from '../lib/socket';
 import { keepOffline, offlineSavedAt, offlineSupported } from '../lib/offline';
@@ -210,7 +210,7 @@ function Meetups({ room, matchId, clubId, setRoom }: MemberRoomProps) {
   const [error, setError] = useState<string | null>(null);
 
   const timeFmt = (d: string) =>
-    new Date(d).toLocaleString(locale === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    new Date(d).toLocaleString(dateLocale(locale), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
   async function vote(m: Meetup) {
     const on = !m.votedByMe;
@@ -484,7 +484,7 @@ function Chat({ messages, viewerId, isModerator, matchId, clubId, connected, set
     }
   }
 
-  const hour = (d: string) => new Date(d).toLocaleTimeString(locale === 'fr' ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
+  const hour = (d: string) => new Date(d).toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' });
 
   return (
     <section aria-labelledby="chat-title" className="flex flex-col gap-2">

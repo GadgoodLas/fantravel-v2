@@ -43,18 +43,59 @@ export async function sendEmail({ to, subject, html, text }: EmailInput): Promis
   }
 }
 
-export function magicLinkEmail(url: string): Omit<EmailInput, 'to'> {
-  return {
+type EmailLocale = 'fr' | 'en' | 'nl';
+
+const MAGIC_LINK_TEXTS: Record<EmailLocale, { subject: string; title: string; intro: string; button: string; ignore: string; plain: string }> = {
+  fr: {
     subject: 'Ton lien de connexion FanTravel',
-    text: `Pour te connecter à FanTravel, ouvre ce lien (valable 10 minutes) :\n\n${url}\n\nSi tu n'as rien demandé, ignore cet email.`,
+    title: 'Connexion à FanTravel',
+    intro: 'Touche le bouton ci-dessous pour te connecter. Le lien est valable 10 minutes et ne sert qu’une fois.',
+    button: 'Me connecter',
+    ignore: 'Si tu n’as rien demandé, ignore cet email : personne ne pourra se connecter sans ce lien.',
+    plain: 'Pour te connecter à FanTravel, ouvre ce lien (valable 10 minutes) :',
+  },
+  en: {
+    subject: 'Your FanTravel sign-in link',
+    title: 'Sign in to FanTravel',
+    intro: 'Tap the button below to sign in. The link is valid for 10 minutes and works only once.',
+    button: 'Sign me in',
+    ignore: 'If you didn’t ask for this, ignore this email: nobody can sign in without this link.',
+    plain: 'To sign in to FanTravel, open this link (valid for 10 minutes):',
+  },
+  nl: {
+    subject: 'Je inloglink voor FanTravel',
+    title: 'Inloggen bij FanTravel',
+    intro: 'Tik op de knop hieronder om in te loggen. De link is 10 minuten geldig en werkt maar één keer.',
+    button: 'Inloggen',
+    ignore: 'Heb je hier niet om gevraagd? Negeer deze e-mail: zonder deze link kan niemand inloggen.',
+    plain: 'Open deze link om in te loggen bij FanTravel (10 minuten geldig):',
+  },
+};
+
+// La langue de l'app au moment de la demande, transmise dans l'adresse de retour (?lang=…).
+export function linkLocale(url: string): EmailLocale {
+  try {
+    const callback = new URL(url).searchParams.get('callbackURL');
+    const lang = callback ? new URL(callback, 'https://fantravel.app').searchParams.get('lang') : null;
+    return lang === 'en' || lang === 'nl' ? lang : 'fr';
+  } catch {
+    return 'fr';
+  }
+}
+
+export function magicLinkEmail(url: string, locale: EmailLocale = linkLocale(url)): Omit<EmailInput, 'to'> {
+  const t = MAGIC_LINK_TEXTS[locale];
+  return {
+    subject: t.subject,
+    text: `${t.plain}\n\n${url}\n\n${t.ignore}`,
     html: `<!doctype html>
-<html lang="fr">
+<html lang="${locale}">
   <body style="margin:0;padding:24px;background:#f4f6f4;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#0b1d14">
     <div style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:14px;padding:24px">
-      <h1 style="margin:0 0 12px;font-size:20px">Connexion à FanTravel</h1>
-      <p style="margin:0 0 20px;font-size:15px;line-height:1.5">Touche le bouton ci-dessous pour te connecter. Le lien est valable 10 minutes et ne sert qu'une fois.</p>
-      <p style="margin:0 0 24px"><a href="${url}" style="display:inline-block;background:#1a7f4b;color:#ffffff;text-decoration:none;font-weight:600;padding:14px 22px;border-radius:24px">Me connecter</a></p>
-      <p style="margin:0;font-size:13px;color:#5c6b61">Si tu n'as rien demandé, ignore cet email : personne ne pourra se connecter sans ce lien.</p>
+      <h1 style="margin:0 0 12px;font-size:20px">${t.title}</h1>
+      <p style="margin:0 0 20px;font-size:15px;line-height:1.5">${t.intro}</p>
+      <p style="margin:0 0 24px"><a href="${url}" style="display:inline-block;background:#1a7f4b;color:#ffffff;text-decoration:none;font-weight:600;padding:14px 22px;border-radius:24px">${t.button}</a></p>
+      <p style="margin:0;font-size:13px;color:#5c6b61">${t.ignore}</p>
     </div>
   </body>
 </html>`,

@@ -29,9 +29,10 @@ describe('profil et club (intégration)', () => {
     expect(res.status).toBe(404);
   });
 
-  it('langue : fr ou en seulement', async () => {
+  it('langue : fr, en ou nl seulement', async () => {
     const fan = await createUser('Fan');
     expect((await asUser(fan).patch('/api/me').send({ locale: 'en' })).body.locale).toBe('en');
+    expect((await asUser(fan).patch('/api/me').send({ locale: 'nl' })).body.locale).toBe('nl');
     expect((await asUser(fan).patch('/api/me').send({ locale: 'de' })).status).toBe(400);
   });
 });

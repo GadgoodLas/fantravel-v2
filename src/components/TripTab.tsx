@@ -1,7 +1,7 @@
 // Onglet « Déplacement » : fiche pratique du stade et téléchargement pour le hors-ligne.
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api, type NextMatch, type Stadium, type StadiumInput } from '../api';
-import { useI18n } from '../i18n';
+import { useI18n, dateLocale } from '../i18n';
 import { describeError } from '../lib/errors';
 import { keepOffline, offlineSavedAt, offlineSupported } from '../lib/offline';
 import { MatchCard } from './MatchCard';
@@ -99,7 +99,7 @@ function StadiumCard({ stadium, kickoffAt }: { stadium: Stadium; kickoffAt: stri
     .filter(Boolean);
   const gatesTime =
     stadium.gatesOpenMinutes !== null
-      ? new Date(new Date(kickoffAt).getTime() - stadium.gatesOpenMinutes * 60_000).toLocaleTimeString(locale === 'fr' ? 'fr-FR' : 'en-GB', {
+      ? new Date(new Date(kickoffAt).getTime() - stadium.gatesOpenMinutes * 60_000).toLocaleTimeString(dateLocale(locale), {
           hour: '2-digit',
           minute: '2-digit',
         })

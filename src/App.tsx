@@ -1,7 +1,7 @@
 // Point d'entrée de l'interface : onboarding tant qu'il n'est pas fini, puis les 3 onglets.
 // Le club choisi est gardé en local tant qu'on n'est pas connecté, puis enregistré
 // côté serveur (adhésion au club) dès la connexion.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import { syncPush } from './lib/push';
 import { api, type ClubSummary, type Me } from './api';
 import { authClient } from './authClient';
@@ -19,7 +19,10 @@ export function App() {
 }
 
 function Shell() {
-  const { setLocale } = useI18n();
+  const { locale } = useI18n();
+  // Langue de cet appareil, lue au moment de la connexion (sans relancer le chargement du profil).
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
   const { data: session, isPending } = authClient.useSession();
   const userId = session?.user.id ?? null;
 
@@ -29,7 +32,8 @@ function Shell() {
   const [changingClub, setChangingClub] = useStoredState<boolean>('ft.changingClub', false);
   const [me, setMe] = useState<Me | null>(null);
 
-  // Profil serveur à chaque connexion ; la langue enregistrée sur le compte s'applique.
+  // Profil serveur à chaque connexion. La langue de l'appareil fait foi et est enregistrée sur le
+  // compte (notifications, emails) : un nouveau compte néerlandophone ne repasse pas en français.
   useEffect(() => {
     if (!userId) {
       setMe(null);
@@ -39,12 +43,14 @@ function Shell() {
       .me()
       .then((profile) => {
         setMe(profile);
-        setLocale(profile.locale);
+        if (profile.locale !== localeRef.current) {
+          api.updateMe({ locale: localeRef.current }).catch(() => undefined);
+        }
         // Permission déjà donnée sur cet appareil : l'abonnement suit le compte connecté.
         void syncPush();
       })
       .catch(() => setMe(null));
-  }, [userId, setLocale]);
+  }, [userId]);
 
   // Synchronisation du club : le choix local est enregistré sur le compte ;
   // sur un nouvel appareil, le club du compte est repris.

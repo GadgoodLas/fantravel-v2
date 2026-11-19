@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { api, type ClubDetail, type Me } from '../api';
 import { authClient } from '../authClient';
-import { useI18n, type Locale } from '../i18n';
+import { useI18n, type Locale, LOCALES, LOCALE_NAMES } from '../i18n';
 import { clearOfflineData } from '../lib/offline';
 import { describeError } from '../lib/errors';
 import { disablePush, enablePush, pushState, type PushState } from '../lib/push';
@@ -130,8 +130,8 @@ export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub }: Prop
 
         <section className="mb-6">
           <h3 className="mb-2 text-sm font-semibold tracking-wide text-muted uppercase">{t('profile.language')}</h3>
-          <div className="grid grid-cols-2 gap-2 rounded-2xl bg-night-2 p-1" role="radiogroup">
-            {(['fr', 'en'] as const).map((l) => (
+          <div className="grid grid-cols-3 gap-2 rounded-2xl bg-night-2 p-1" role="radiogroup">
+            {LOCALES.map((l) => (
               <button
                 key={l}
                 type="button"
@@ -140,7 +140,7 @@ export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub }: Prop
                 onClick={() => changeLocale(l)}
                 className={`h-11 rounded-xl font-medium ${locale === l ? 'bg-brand text-white' : 'text-muted'}`}
               >
-                {l === 'fr' ? 'Français' : 'English'}
+                {LOCALE_NAMES[l]}
               </button>
             ))}
           </div>

@@ -1,5 +1,5 @@
 import type { NextMatch } from '../api';
-import { useI18n } from '../i18n';
+import { useI18n, dateLocale } from '../i18n';
 import { ClubLogo } from './ClubLogo';
 
 // Statuts Highlightly → libellé affiché. `live` : match en cours (badge rouge).
@@ -40,7 +40,7 @@ export function MatchCard({ match }: { match: NextMatch }) {
   const isLive = Boolean(status?.live) && kickoff.getTime() <= Date.now();
   const hasScore = match.homeScore !== null && match.awayScore !== null;
 
-  const when = kickoff.toLocaleString(locale === 'fr' ? 'fr-FR' : 'en-GB', {
+  const when = kickoff.toLocaleString(dateLocale(locale), {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
