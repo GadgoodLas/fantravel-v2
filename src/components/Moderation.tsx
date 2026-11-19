@@ -4,12 +4,12 @@
 // - AdminPanel : demandes de vérification à valider, pour l'administrateur de FanTravel.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type AdminStats, type FeedbackItem, type ModeratorSummary, type PendingVerification, type ReportItem, type VerificationState } from '../api';
-import { useI18n, dateLocale } from '../i18n';
+import { useI18n, dateLocale, type Locale } from '../i18n';
 import { describeError } from '../lib/errors';
 import { prepareImage } from '../lib/image';
 import { Avatar } from './Avatar';
 
-function formatDate(iso: string, locale: string) {
+function formatDate(iso: string, locale: Locale) {
   return new Date(iso).toLocaleDateString(dateLocale(locale), { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
