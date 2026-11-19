@@ -23,3 +23,19 @@ test('« J’y vais » et messages en direct dans le salon', async ({ browser, r
   await bruno.keyboard.press('Enter');
   await expect(alice.getByText('Devant la gare, 18 h')).toBeVisible();
 });
+
+test('« J’y vais » reste coché après un changement d’onglet et un rechargement', async ({ browser, request }) => {
+  const seed = await reset(request);
+  const fan = await supporter(browser, seed, 'fidele@e2e.test');
+  await openTab(fan, 'Match');
+  await fan.getByRole('button', { name: 'J\'y vais' }).click();
+  await expect(fan.getByRole('button', { name: 'Tu y vas ✓' })).toBeVisible();
+
+  await openTab(fan, 'Mon club');
+  await openTab(fan, 'Match');
+  await expect(fan.getByRole('button', { name: 'Tu y vas ✓' })).toBeVisible();
+
+  await fan.reload();
+  await openTab(fan, 'Match');
+  await expect(fan.getByRole('button', { name: 'Tu y vas ✓' })).toBeVisible();
+});

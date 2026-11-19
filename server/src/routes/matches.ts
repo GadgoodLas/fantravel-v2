@@ -4,7 +4,7 @@
 import { Router, type Request, type Response } from 'express';
 import { and, asc, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '../db/client';
-import { attendance, club, clubMember, match, meetup, meetupVote, message, stadium, user } from '../db/schema';
+import { attendance, club, match, meetup, meetupVote, message, stadium, user } from '../db/schema';
 import { currentSession, optionalSession, requireAuth } from '../middleware/requireAuth';
 import { emitToRoom } from '../realtime';
 import { isActiveModerator, isMatchDay, matchForClub, membershipOf, rejectIfMuted } from '../services/matchRoom';
@@ -34,8 +34,7 @@ async function attendees(matchId: string, clubId: string) {
     .select({ status: attendance.status, user: { id: user.id, name: user.name, image: user.image } })
     .from(attendance)
     .innerJoin(user, eq(attendance.userId, user.id))
-    .innerJoin(clubMember, and(eq(clubMember.userId, attendance.userId), eq(clubMember.clubId, clubId)))
-    .where(eq(attendance.matchId, matchId))
+    .where(and(eq(attendance.matchId, matchId), eq(attendance.clubId, clubId)))
     .orderBy(desc(attendance.updatedAt));
 }
 
@@ -77,8 +76,7 @@ matchesRouter.get('/:matchId/room', async (req, res) => {
   const [{ value: goingCount }] = await db
     .select({ value: count() })
     .from(attendance)
-    .innerJoin(clubMember, and(eq(clubMember.userId, attendance.userId), eq(clubMember.clubId, p.clubId)))
-    .where(eq(attendance.matchId, p.matchId));
+    .where(and(eq(attendance.matchId, p.matchId), eq(attendance.clubId, p.clubId)));
 
   const base = {
     match: { id: m.id, kickoffAt: m.kickoffAt, isMatchDay: isMatchDay(m.kickoffAt) },
@@ -138,8 +136,8 @@ matchesRouter.put('/:matchId/attendance', requireAuth, async (req, res) => {
 
   await db
     .insert(attendance)
-    .values({ userId: me.id, matchId: p.matchId, status })
-    .onConflictDoUpdate({ target: [attendance.userId, attendance.matchId], set: { status, updatedAt: new Date() } });
+    .values({ userId: me.id, matchId: p.matchId, clubId: p.clubId, status })
+    .onConflictDoUpdate({ target: [attendance.userId, attendance.matchId], set: { status, clubId: p.clubId, updatedAt: new Date() } });
 
   const list = await attendees(p.matchId, p.clubId);
   emitToRoom(p.matchId, p.clubId, 'attendance:update', list);

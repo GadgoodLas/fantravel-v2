@@ -1,7 +1,7 @@
 // Quand et à qui notifier, autour d'un match. Textes FR / EN.
 import { and, eq, gte, isNull, lte } from 'drizzle-orm';
 import { db } from '../db/client';
-import { attendance, club, clubMember, meetup, meetupVote } from '../db/schema';
+import { attendance, club, meetup, meetupVote } from '../db/schema';
 import { roomMemberIds } from '../realtime';
 import { notifyUsers, shouldNotifyChat, type Locale } from './push';
 
@@ -12,8 +12,7 @@ async function attendingMembers(matchId: string, clubId: string): Promise<string
   const rows = await db
     .select({ userId: attendance.userId })
     .from(attendance)
-    .innerJoin(clubMember, and(eq(clubMember.userId, attendance.userId), eq(clubMember.clubId, clubId)))
-    .where(eq(attendance.matchId, matchId));
+    .where(and(eq(attendance.matchId, matchId), eq(attendance.clubId, clubId)));
   return rows.map((r) => r.userId);
 }
 
@@ -92,7 +91,6 @@ export async function runMeetupReminders(now = new Date()): Promise<number> {
     const voters = await db
       .select({ userId: meetupVote.userId })
       .from(meetupVote)
-      .innerJoin(clubMember, and(eq(clubMember.userId, meetupVote.userId), eq(clubMember.clubId, m.clubId)))
       .where(eq(meetupVote.meetupId, m.id));
     const recipients = [...(await attendingMembers(m.matchId, m.clubId)), ...voters.map((v) => v.userId)];
     const minutes = Math.max(1, Math.round((m.meetAt.getTime() - now.getTime()) / 60_000));

@@ -68,4 +68,18 @@ describe('administrateur = modérateur partout (intégration)', () => {
     expect((await asUser(boss).post('/api/reports/resolve').send({ type: 'post', id: b.body.id, action: 'remove' })).status).toBe(204);
     expect((await asUser(boss).get('/api/admin/reports')).body).toHaveLength(1);
   });
+
+  it('« J’y vais » de l’administrateur : enregistré pour ce club, relu après rechargement, visible des autres', async () => {
+    const { home, away, homeFan, matchId } = await rivalry();
+    const boss = await admin();
+    expect((await asUser(boss).put(`/api/matches/${matchId}/attendance`).send({ clubId: home, status: 'going' })).status).toBe(200);
+
+    const mine = await asUser(boss).get(`/api/matches/${matchId}/room?clubId=${home}`);
+    expect(mine.body.viewer.attendance).toBe('going');
+    expect(mine.body.goingCount).toBe(1);
+    const theirs = await asUser(homeFan).get(`/api/matches/${matchId}/room?clubId=${home}`);
+    expect(theirs.body.attendees.map((a: { user: { id: string } }) => a.user.id)).toContain(boss);
+    // Pas compté côté adverse.
+    expect((await asUser(boss).get(`/api/matches/${matchId}/room?clubId=${away}`)).body.goingCount).toBe(0);
+  });
 });

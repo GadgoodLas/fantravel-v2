@@ -212,6 +212,8 @@ export const attendance = pgTable(
   {
     userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
     matchId: uuid('match_id').notNull().references(() => match.id),
+    // Le club que l'on accompagne (un match oppose deux clubs ; un seul choix par match).
+    clubId: uuid('club_id').notNull().references(() => club.id),
     status: attendanceStatusEnum('status').notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
