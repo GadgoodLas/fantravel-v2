@@ -32,11 +32,11 @@ beforeEach(() => {
   vi.mocked(storage.removeObjects).mockClear();
 });
 
-async function sendProof(userId: string, clubId: string, bytes: Buffer = JPEG, opts: { name?: string; code?: string } = {}) {
+async function sendProof(userId: string, clubId: string, bytes: Buffer = JPEG, opts: { name?: string; code?: string; charter?: string } = {}) {
   const code = opts.code ?? (await asUser(userId).get(`/api/clubs/${clubId}/verification`)).body.challengeCode ?? 'FT-XXXX';
   const name = opts.name ?? 'Jean Supporter';
   return asUser(userId)
-    .post(`/api/clubs/${clubId}/verification?name=${encodeURIComponent(name)}&code=${encodeURIComponent(code)}`)
+    .post(`/api/clubs/${clubId}/verification?name=${encodeURIComponent(name)}&code=${encodeURIComponent(code)}&charter=${opts.charter ?? '1'}`)
     .set('Content-Type', 'image/jpeg')
     .send(bytes);
 }
@@ -58,6 +58,8 @@ describe('vérification des modérateurs (intégration)', () => {
     expect(state.challengeCode).toMatch(/^FT-[A-Z0-9]{4}$/);
     expect((await sendProof(homeFan, home, JPEG, { code: 'FT-AAAA' })).status).toBe(400);
     expect((await sendProof(homeFan, home, JPEG, { name: ' ' })).status).toBe(400);
+    // Charte non acceptée (ou ancienne version) : refusé.
+    expect((await sendProof(homeFan, home, JPEG, { charter: '0' })).status).toBe(400);
   });
 
   it('un fichier qui n’est pas une image est refusé', async () => {
@@ -89,6 +91,8 @@ describe('vérification des modérateurs (intégration)', () => {
     const [r] = await db.select().from(verificationRequest);
     expect(r.proofUrl).toBeNull();
     expect(r.declaredName).toBeNull();
+    expect(r.charterVersion).toBe(1);
+    expect(r.charterAcceptedAt).not.toBeNull();
     expect(storage.removeObjects).toHaveBeenCalledTimes(1);
     expect((await asUser(homeFan).get(`/api/clubs/${home}/verification`)).body.status).toBe('approved');
     // Déjà traitée : on ne décide pas deux fois.

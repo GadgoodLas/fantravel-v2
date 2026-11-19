@@ -157,6 +157,7 @@ export interface VerificationState {
   verifiedUntil: string | null;
   uploadsEnabled: boolean;
   challengeCode: string;
+  charterVersion: number;
 }
 
 export interface PendingVerification {
@@ -319,9 +320,9 @@ export const api = {
 
   // Vérification des modérateurs
   verification: (clubId: string) => request<VerificationState>('GET', `/api/clubs/${clubId}/verification`),
-  sendVerificationProof: (clubId: string, image: Blob, declaredName: string, code: string) =>
+  sendVerificationProof: (clubId: string, image: Blob, declaredName: string, code: string, charterVersion: number) =>
     sendImage<{ status: 'pending' }>(
-      `/api/clubs/${clubId}/verification?name=${encodeURIComponent(declaredName)}&code=${encodeURIComponent(code)}`,
+      `/api/clubs/${clubId}/verification?name=${encodeURIComponent(declaredName)}&code=${encodeURIComponent(code)}&charter=${charterVersion}`,
       image,
     ),
   moderators: () => request<ModeratorSummary[]>('GET', '/api/admin/moderators'),

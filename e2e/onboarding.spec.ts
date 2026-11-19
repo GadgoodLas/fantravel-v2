@@ -59,6 +59,8 @@ test('pages légales accessibles depuis la connexion', async ({ page }) => {
   await expect(page.getByText('Mohamed Lasram').first()).toBeVisible();
   await page.goto('/conditions.html');
   await expect(page.getByRole('heading', { name: 'Conditions d\'utilisation' })).toBeVisible();
+  await page.getByRole('link', { name: 'charte des modérateurs' }).click();
+  await expect(page.getByRole('heading', { name: 'Charte des modérateurs' })).toBeVisible();
 });
 
 test('donner son avis depuis le profil, même sans compte', async ({ page }) => {

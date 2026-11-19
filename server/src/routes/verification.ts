@@ -59,6 +59,8 @@ function acceptedCode(userId: string, clubId: string, submitted: unknown, now = 
 }
 
 export const DECLARED_NAME_MAX = 80;
+// Version en vigueur de /charte-moderateurs.html : à augmenter si la charte change.
+export const CHARTER_VERSION = 1;
 
 // ---------- Côté supporter : /api/clubs/:clubId/verification ----------
 
@@ -96,6 +98,7 @@ clubVerificationRouter.get('/', async (req, res) => {
     verifiedUntil: active ? membership.verifiedUntil : null,
     uploadsEnabled: isStorageConfigured(),
     challengeCode: challengeCode(me.id, clubId, dayOf(new Date())),
+    charterVersion: CHARTER_VERSION,
   });
 });
 
@@ -140,6 +143,10 @@ clubVerificationRouter.post(
       res.status(400).json({ error: 'Indique le nom écrit sur ta carte.' });
       return;
     }
+    if (req.query.charter !== String(CHARTER_VERSION)) {
+      res.status(400).json({ error: 'Lis et accepte la charte des modérateurs avant d’envoyer ta demande.' });
+      return;
+    }
     const code = acceptedCode(me.id, clubId, req.query.code);
     if (!code) {
       res.status(400).json({ error: 'Code expiré : recharge la page et reprends la photo avec le nouveau code.' });
@@ -162,7 +169,16 @@ clubVerificationRouter.post(
     await uploadImage(path, bytes, type, PROOF_BUCKET);
     await db
       .insert(verificationRequest)
-      .values({ userId: me.id, clubId, method: 'proof', proofUrl: path, declaredName: rawName, challengeCode: code });
+      .values({
+        userId: me.id,
+        clubId,
+        method: 'proof',
+        proofUrl: path,
+        declaredName: rawName,
+        challengeCode: code,
+        charterVersion: CHARTER_VERSION,
+        charterAcceptedAt: new Date(),
+      });
     res.status(201).json({ status: 'pending' });
   },
 );

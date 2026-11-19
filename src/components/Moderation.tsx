@@ -19,6 +19,7 @@ export function VerificationCard({ clubId, onOpenReports }: { clubId: string; on
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [declaredName, setDeclaredName] = useState('');
+  const [charterOk, setCharterOk] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -32,7 +33,7 @@ export function VerificationCard({ clubId, onOpenReports }: { clubId: string; on
     setError(null);
     try {
       const image = await prepareImage(file);
-      await api.sendVerificationProof(clubId, image, declaredName.trim(), state?.challengeCode ?? '');
+      await api.sendVerificationProof(clubId, image, declaredName.trim(), state?.challengeCode ?? '', state?.charterVersion ?? 0);
       setState((s) => (s ? { ...s, status: 'pending' } : s));
     } catch (err) {
       setError(describeError(err, t));
@@ -53,6 +54,9 @@ export function VerificationCard({ clubId, onOpenReports }: { clubId: string; on
         <button type="button" onClick={onOpenReports} className="h-11 rounded-full bg-night-3 text-sm font-medium">
           {t('reports.open')}
         </button>
+        <a href="/charte-moderateurs.html" target="_blank" rel="noreferrer" className="text-center text-sm text-sky underline">
+          {t('verify.charter.read')}
+        </a>
       </div>
     );
   }
@@ -90,11 +94,25 @@ export function VerificationCard({ clubId, onOpenReports }: { clubId: string; on
             placeholder={t('verify.namePlaceholder')}
             className="h-11 rounded-xl border border-line bg-night px-3 text-base text-white placeholder:text-muted focus:border-sky focus:outline-none"
           />
+          <label className="flex items-start gap-3 text-sm">
+            <input
+              type="checkbox"
+              checked={charterOk}
+              onChange={(e) => setCharterOk(e.target.checked)}
+              className="mt-0.5 size-5 shrink-0 accent-brand"
+            />
+            <span>
+              {t('verify.charter.before')}{' '}
+              <a href="/charte-moderateurs.html" target="_blank" rel="noreferrer" className="text-sky underline">
+                {t('verify.charter.link')}
+              </a>
+            </span>
+          </label>
           <input ref={input} type="file" accept="image/*" className="sr-only" id="proof-input" onChange={(e) => upload(e.target.files?.[0])} />
           <label
             htmlFor="proof-input"
-            aria-disabled={busy || declaredName.trim().length < 2}
-            className={`flex h-11 cursor-pointer items-center justify-center rounded-full bg-brand text-sm font-semibold active:bg-brand-strong ${busy || declaredName.trim().length < 2 ? 'pointer-events-none opacity-50' : ''}`}
+            aria-disabled={busy || declaredName.trim().length < 2 || !charterOk}
+            className={`flex h-11 cursor-pointer items-center justify-center rounded-full bg-brand text-sm font-semibold active:bg-brand-strong ${busy || declaredName.trim().length < 2 || !charterOk ? 'pointer-events-none opacity-50' : ''}`}
           >
             {busy ? t('verify.sending') : t('verify.send')}
           </label>

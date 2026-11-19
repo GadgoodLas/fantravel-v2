@@ -196,6 +196,9 @@ export const verificationRequest = pgTable('verification_request', {
   declaredName: text('declared_name'),
   // Code affiché par l'app, à recopier à la main à côté de la carte sur la photo.
   challengeCode: text('challenge_code'),
+  // Acceptation de la charte des modérateurs (version et date), obligatoire pour envoyer la demande.
+  charterVersion: integer('charter_version'),
+  charterAcceptedAt: timestamp('charter_accepted_at', { withTimezone: true }),
   status: verificationStatusEnum('status').notNull().default('pending'),
   reviewedBy: text('reviewed_by').references(() => user.id),
   reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
