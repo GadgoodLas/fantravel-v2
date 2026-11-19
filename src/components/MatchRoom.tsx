@@ -203,6 +203,8 @@ function toLocalInput(date: Date): string {
 function Meetups({ room, matchId, clubId, setRoom }: MemberRoomProps) {
   const { t, locale } = useI18n();
   const [formOpen, setFormOpen] = useState(false);
+  // Rendez-vous en cours de modification (null : le formulaire en crée un nouveau).
+  const [editing, setEditing] = useState<Meetup | null>(null);
   const [place, setPlace] = useState('');
   const kickoff = new Date(room.match.kickoffAt);
   const [when, setWhen] = useState(() => toLocalInput(new Date(kickoff.getTime() - 2 * 3_600_000)));
@@ -225,15 +227,45 @@ function Meetups({ room, matchId, clubId, setRoom }: MemberRoomProps) {
     }
   }
 
+  function openNew() {
+    setEditing(null);
+    setPlace('');
+    setWhen(toLocalInput(new Date(kickoff.getTime() - 2 * 3_600_000)));
+    setError(null);
+    setFormOpen(true);
+  }
+
+  function openEdit(m: Meetup) {
+    setEditing(m);
+    setPlace(m.placeName);
+    setWhen(toLocalInput(new Date(m.meetAt)));
+    setError(null);
+    setFormOpen(true);
+  }
+
+  async function remove(m: Meetup) {
+    if (!window.confirm(t('meetup.deleteConfirm'))) return;
+    try {
+      const meetups = await api.deleteMeetup(matchId, clubId, m.id);
+      setRoom((r) => (r ? { ...r, meetups } : r));
+    } catch (err) {
+      window.alert(describeError(err, t));
+    }
+  }
+
   async function propose(e: FormEvent) {
     e.preventDefault();
     if (!place.trim() || !when) return;
     setSending(true);
     setError(null);
     try {
-      const meetups = await api.createMeetup(matchId, clubId, place.trim(), new Date(when).toISOString());
+      const at = new Date(when).toISOString();
+      const meetups = editing
+        ? await api.updateMeetup(matchId, clubId, editing.id, place.trim(), at)
+        : await api.createMeetup(matchId, clubId, place.trim(), at);
       setRoom((r) => (r ? { ...r, meetups } : r));
       setPlace('');
+      setEditing(null);
       setFormOpen(false);
     } catch (err) {
       setError(describeError(err, t));
@@ -283,17 +315,33 @@ function Meetups({ room, matchId, clubId, setRoom }: MemberRoomProps) {
               {t('meetup.directions')}
             </a>
           </div>
+          {room.viewer.isModerator && (
+            <div className="mt-3 flex gap-2 border-t border-brand/30 pt-3">
+              <button type="button" onClick={() => openEdit(m)} className="h-10 flex-1 rounded-full border border-line text-sm">
+                ✏️ {t('meetup.edit')}
+              </button>
+              <button type="button" onClick={() => remove(m)} className="h-10 flex-1 rounded-full border border-line text-sm text-danger">
+                {t('meetup.delete')}
+              </button>
+            </div>
+          )}
         </article>
       ))}
 
       {room.viewer.isModerator && !formOpen && (
-        <button type="button" onClick={() => setFormOpen(true)} className="h-11 rounded-full border border-line text-sm font-medium">
+        <button type="button" onClick={openNew} className="h-11 rounded-full border border-line text-sm font-medium">
           + {t('meetup.propose')}
         </button>
       )}
 
       {room.viewer.isModerator && formOpen && (
         <form onSubmit={propose} className="flex flex-col gap-2 rounded-2xl bg-night-2 p-4">
+          {editing && (
+            <>
+              <p className="font-semibold">{t('meetup.editTitle')}</p>
+              <p className="text-xs text-muted">{t('meetup.editHint')}</p>
+            </>
+          )}
           <label htmlFor="meetup-place" className="text-sm font-medium">
             {t('meetup.place')}
           </label>
@@ -320,11 +368,18 @@ function Meetups({ room, matchId, clubId, setRoom }: MemberRoomProps) {
           />
           {error && <p className="text-sm text-danger">{error}</p>}
           <div className="mt-1 flex gap-2">
-            <button type="button" onClick={() => setFormOpen(false)} className="h-11 flex-1 rounded-full border border-line text-sm">
+            <button
+              type="button"
+              onClick={() => {
+                setFormOpen(false);
+                setEditing(null);
+              }}
+              className="h-11 flex-1 rounded-full border border-line text-sm"
+            >
               {t('common.close')}
             </button>
             <button type="submit" disabled={sending} className="h-11 flex-1 rounded-full bg-brand text-sm font-semibold disabled:opacity-60">
-              {t('meetup.submit')}
+              {editing ? t('meetup.save') : t('meetup.submit')}
             </button>
           </div>
         </form>

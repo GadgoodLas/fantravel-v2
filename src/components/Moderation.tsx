@@ -354,6 +354,8 @@ const ACTION_KEYS = {
   member_unmuted: 'admin.action.member_unmuted',
   moderator_approved: 'admin.action.moderator_approved',
   moderator_revoked: 'admin.action.moderator_revoked',
+  meetup_updated: 'admin.action.meetup_updated',
+  meetup_deleted: 'admin.action.meetup_deleted',
 } as const;
 
 function ModeratorsList() {

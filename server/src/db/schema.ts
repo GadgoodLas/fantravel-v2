@@ -32,6 +32,8 @@ export const moderationActionEnum = pgEnum('moderation_action', [
   'member_unmuted',
   'moderator_approved',
   'moderator_revoked',
+  'meetup_updated',
+  'meetup_deleted',
 ]);
 export const reportResolutionEnum = pgEnum('report_resolution', ['removed', 'dismissed']);
 export const attendanceStatusEnum = pgEnum('attendance_status', ['going', 'at_stadium']);

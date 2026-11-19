@@ -182,7 +182,9 @@ export type ModerationAction =
   | 'member_muted'
   | 'member_unmuted'
   | 'moderator_approved'
-  | 'moderator_revoked';
+  | 'moderator_revoked'
+  | 'meetup_updated'
+  | 'meetup_deleted';
 
 export interface ModeratorSummary {
   user: { id: string; name: string; email: string; image: string | null };
@@ -320,6 +322,10 @@ export const api = {
   meetups: (matchId: string, clubId: string) => request<Meetup[]>('GET', `/api/matches/${matchId}/meetups?clubId=${clubId}`),
   createMeetup: (matchId: string, clubId: string, placeName: string, meetAt: string) =>
     request<Meetup[]>('POST', `/api/matches/${matchId}/meetups`, { clubId, placeName, meetAt }),
+  updateMeetup: (matchId: string, clubId: string, meetupId: string, placeName: string, meetAt: string) =>
+    request<Meetup[]>('PATCH', `/api/matches/${matchId}/meetups/${meetupId}`, { clubId, placeName, meetAt }),
+  deleteMeetup: (matchId: string, clubId: string, meetupId: string) =>
+    request<Meetup[]>('DELETE', `/api/matches/${matchId}/meetups/${meetupId}?clubId=${clubId}`),
   voteMeetup: (matchId: string, clubId: string, meetupId: string, on: boolean) =>
     request<Meetup[]>(on ? 'PUT' : 'DELETE', `/api/matches/${matchId}/meetups/${meetupId}/vote`, { clubId }),
   sendMessage: (matchId: string, clubId: string, body: string, clientId?: string) =>

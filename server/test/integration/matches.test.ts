@@ -77,6 +77,31 @@ describe('page match (intégration)', () => {
     expect(room.body.meetups[0]).toMatchObject({ placeName: 'Bar Le Central', votes: 1, votedByMe: true });
   });
 
+  it('un modérateur modifie puis supprime un rendez-vous ; un supporter ne peut pas', async () => {
+    const { home, homeFan, matchId } = await rivalry();
+    const moderator = await createUser('Modérateur');
+    await join(moderator, home, 'moderator');
+    const kickoff = (await db.select().from(match).where(eq(match.id, matchId)))[0].kickoffAt.getTime();
+    const at = (h: number) => new Date(kickoff - h * 3_600_000).toISOString();
+    const created = await asUser(moderator).post(`/api/matches/${matchId}/meetups`).send({ clubId: home, placeName: 'Petit café', meetAt: at(2) });
+    const meetupId = created.body[0].id;
+    await asUser(homeFan).put(`/api/matches/${matchId}/meetups/${meetupId}/vote`).send({ clubId: home });
+
+    const change = { clubId: home, placeName: 'Grande place', meetAt: at(3) };
+    expect((await asUser(homeFan).patch(`/api/matches/${matchId}/meetups/${meetupId}`).send(change)).status).toBe(403);
+    expect((await asUser(moderator).patch(`/api/matches/${matchId}/meetups/${meetupId}`).send({ ...change, meetAt: at(-1) })).status).toBe(400);
+    const updated = await asUser(moderator).patch(`/api/matches/${matchId}/meetups/${meetupId}`).send(change);
+    expect(updated.status).toBe(200);
+    // Nouveau lieu : les « OK » donnés pour l'ancien repartent de zéro.
+    expect(updated.body[0]).toMatchObject({ id: meetupId, placeName: 'Grande place', meetAt: at(3), votes: 0 });
+
+    expect((await asUser(homeFan).delete(`/api/matches/${matchId}/meetups/${meetupId}?clubId=${home}`)).status).toBe(403);
+    const removed = await asUser(moderator).delete(`/api/matches/${matchId}/meetups/${meetupId}?clubId=${home}`);
+    expect(removed.status).toBe(200);
+    expect(removed.body).toEqual([]);
+    expect((await asUser(moderator).delete(`/api/matches/${matchId}/meetups/${meetupId}?clubId=${home}`)).status).toBe(404);
+  });
+
   it('fiche du stade : modérateurs des deux clubs seulement ; devient le stade du club qui reçoit', async () => {
     const { home, away, homeFan, matchId } = await rivalry();
     const awayModerator = await createUser('Modérateur visiteur');

@@ -12,7 +12,7 @@ import { isUuid } from '../utils/ids';
 import { cleanBody } from './posts';
 import { inBackground } from '../services/background';
 import { logModeration } from '../services/moderationLog';
-import { notifyChatMessage, notifyMeetupCreated } from '../services/matchNotifications';
+import { notifyChatMessage, notifyMeetupCreated, notifyMeetupUpdated } from '../services/matchNotifications';
 
 export const MESSAGE_MAX_LENGTH = 300;
 export const PLACE_MAX_LENGTH = 120;
@@ -158,8 +158,8 @@ matchesRouter.delete('/:matchId/attendance', requireAuth, async (req, res) => {
 });
 
 // POST /api/matches/:matchId/meetups { clubId, placeName, meetAt, lat?, lng? } — modérateurs vérifiés uniquement.
-matchesRouter.post('/:matchId/meetups', requireAuth, async (req, res) => {
-  const { user: me } = currentSession(res);
+// Lieu et heure valides, salon existant, modérateur vérifié du club : sinon la réponse d'erreur est déjà envoyée.
+async function checkMeetupInput(req: Request, res: Response, userId: string) {
   const p = ids(req);
   const input = (req.body ?? {}) as { placeName?: unknown; meetAt?: unknown; lat?: unknown; lng?: unknown };
   const placeName = cleanBody(input.placeName, PLACE_MAX_LENGTH);
@@ -168,23 +168,31 @@ matchesRouter.post('/:matchId/meetups', requireAuth, async (req, res) => {
   const lng = typeof input.lng === 'number' && Math.abs(input.lng) <= 180 ? input.lng : null;
   if (!p || !placeName || !meetAt || Number.isNaN(meetAt.getTime())) {
     res.status(400).json({ error: 'Indique un lieu et une heure.' });
-    return;
+    return null;
   }
   const m = await matchForClub(p.matchId, p.clubId);
   if (!m) {
     res.status(404).json({ error: 'Salon introuvable.' });
-    return;
+    return null;
   }
-  if (!isActiveModerator(await membershipOf(me.id, p.clubId))) {
-    res.status(403).json({ error: 'Seul un modérateur vérifié du club peut proposer un rendez-vous.' });
-    return;
+  if (!isActiveModerator(await membershipOf(userId, p.clubId))) {
+    res.status(403).json({ error: 'Seul un modérateur vérifié du club peut fixer un rendez-vous.' });
+    return null;
   }
   // Le rendez-vous doit tomber entre 2 jours avant et l'heure du coup d'envoi.
   const kickoff = m.kickoffAt.getTime();
   if (meetAt.getTime() > kickoff || meetAt.getTime() < kickoff - 48 * 3_600_000) {
     res.status(400).json({ error: 'Le rendez-vous doit être fixé avant le coup d’envoi (48 h max avant).' });
-    return;
+    return null;
   }
+  return { p, placeName, meetAt, lat, lng };
+}
+
+matchesRouter.post('/:matchId/meetups', requireAuth, async (req, res) => {
+  const { user: me } = currentSession(res);
+  const checked = await checkMeetupInput(req, res, me.id);
+  if (!checked) return;
+  const { p, placeName, meetAt, lat, lng } = checked;
 
   await db.insert(meetup).values({ matchId: p.matchId, clubId: p.clubId, createdBy: me.id, placeName, meetAt, lat, lng });
   const list = await meetups(p.matchId, p.clubId, me.id);
@@ -193,6 +201,63 @@ matchesRouter.post('/:matchId/meetups', requireAuth, async (req, res) => {
   const { matchId, clubId } = p;
   inBackground('Notification rendez-vous', () => notifyMeetupCreated({ matchId, clubId, createdBy: me.id, placeName, meetAt }));
   res.status(201).json(list);
+});
+
+async function findMeetup(matchId: string, clubId: string, meetupId: string) {
+  if (!isUuid(meetupId)) return null;
+  const [found] = await db
+    .select()
+    .from(meetup)
+    .where(and(eq(meetup.id, meetupId), eq(meetup.matchId, matchId), eq(meetup.clubId, clubId)))
+    .limit(1);
+  return found ?? null;
+}
+
+// PATCH /api/matches/:matchId/meetups/:meetupId { clubId, placeName, meetAt } — modérateurs vérifiés du club.
+// Lieu ou heure changés : les « OK » repartent de zéro, le rappel sera renvoyé, les présents sont prévenus.
+matchesRouter.patch('/:matchId/meetups/:meetupId', requireAuth, async (req, res) => {
+  const { user: me } = currentSession(res);
+  const checked = await checkMeetupInput(req, res, me.id);
+  if (!checked) return;
+  const { p, placeName, meetAt, lat, lng } = checked;
+  const existing = await findMeetup(p.matchId, p.clubId, String(req.params.meetupId));
+  if (!existing) {
+    res.status(404).json({ error: 'Rendez-vous introuvable.' });
+    return;
+  }
+  const changed = existing.placeName !== placeName || existing.meetAt.getTime() !== meetAt.getTime();
+  if (changed) {
+    await db.update(meetup).set({ placeName, meetAt, lat, lng, reminderSentAt: null }).where(eq(meetup.id, existing.id));
+    await db.delete(meetupVote).where(eq(meetupVote.meetupId, existing.id));
+    await logModeration({ clubId: p.clubId, actorId: me.id, action: 'meetup_updated', targetType: 'match', targetId: p.matchId, details: `${placeName} · ${meetAt.toISOString()}` });
+    emitToRoom(p.matchId, p.clubId, 'meetup:update', null);
+    const { matchId, clubId } = p;
+    inBackground('Notification rendez-vous modifié', () => notifyMeetupUpdated({ matchId, clubId, updatedBy: me.id, placeName, meetAt }));
+  }
+  res.json(await meetups(p.matchId, p.clubId, me.id));
+});
+
+// DELETE /api/matches/:matchId/meetups/:meetupId?clubId= — modérateurs vérifiés du club.
+matchesRouter.delete('/:matchId/meetups/:meetupId', requireAuth, async (req, res) => {
+  const { user: me } = currentSession(res);
+  const p = ids(req);
+  if (!p) {
+    res.status(400).json({ error: 'Requête invalide.' });
+    return;
+  }
+  const existing = await findMeetup(p.matchId, p.clubId, String(req.params.meetupId));
+  if (!existing) {
+    res.status(404).json({ error: 'Rendez-vous introuvable.' });
+    return;
+  }
+  if (!isActiveModerator(await membershipOf(me.id, p.clubId))) {
+    res.status(403).json({ error: 'Seul un modérateur vérifié du club peut supprimer un rendez-vous.' });
+    return;
+  }
+  await db.delete(meetup).where(eq(meetup.id, existing.id));
+  await logModeration({ clubId: p.clubId, actorId: me.id, action: 'meetup_deleted', targetType: 'match', targetId: p.matchId, details: existing.placeName });
+  emitToRoom(p.matchId, p.clubId, 'meetup:update', null);
+  res.json(await meetups(p.matchId, p.clubId, me.id));
 });
 
 // PUT / DELETE /api/matches/:matchId/meetups/:meetupId/vote { clubId } — « OK » des membres.

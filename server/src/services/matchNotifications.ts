@@ -36,6 +36,17 @@ export async function notifyMeetupCreated(m: { matchId: string; clubId: string; 
   }));
 }
 
+// Rendez-vous modifié : les présents (sauf l'auteur de la modification) reçoivent le nouveau lieu et la nouvelle heure.
+export async function notifyMeetupUpdated(m: { matchId: string; clubId: string; updatedBy: string; placeName: string; meetAt: Date }) {
+  const recipients = (await attendingMembers(m.matchId, m.clubId)).filter((id) => id !== m.updatedBy);
+  return notifyUsers(recipients, (locale) => ({
+    title: tr(locale, { fr: '📍 Rendez-vous modifié', en: '📍 Meeting point changed', nl: '📍 Verzamelpunt gewijzigd' }),
+    body: `${m.placeName} · ${formatTime(m.meetAt, locale)}`,
+    url: TAB_MATCH,
+    tag: `meetup-${m.matchId}`,
+  }));
+}
+
 // Nouveau message : les présents qui ne sont pas déjà dans le salon, regroupés par fenêtre de 5 min.
 export async function notifyChatMessage(m: { matchId: string; clubId: string; authorId: string; authorName: string; body: string }) {
   const [attending, inRoom] = await Promise.all([attendingMembers(m.matchId, m.clubId), roomMemberIds(m.matchId, m.clubId)]);
