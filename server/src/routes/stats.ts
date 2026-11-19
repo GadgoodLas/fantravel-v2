@@ -5,22 +5,21 @@ import { db } from '../db/client';
 import { attendance, club, clubMember, feedback, meetup, message, post, postComment, session, user, visitDaily, visitSource } from '../db/schema';
 import { optionalSession } from '../middleware/requireAuth';
 import { cleanSource, recordArrival, recordVisit } from '../services/audience';
+import { inBackground } from '../services/background';
 
 export const visitRouter = Router();
 
 // POST /api/v — une page vue de l'app. Aucune donnée n'est renvoyée ni stockée chez le visiteur.
 visitRouter.post('/', async (req, res) => {
   res.status(204).end();
-  try {
+  const ip = String(req.headers['cf-connecting-ip'] ?? req.ip ?? '');
+  const userAgent = String(req.headers['user-agent'] ?? '').slice(0, 300);
+  const source = cleanSource((req.body ?? {}).src);
+  inBackground('Mesure d’audience', async () => {
     const signedIn = Boolean(await optionalSession(req));
-    const ip = String(req.headers['cf-connecting-ip'] ?? req.ip ?? '');
-    const userAgent = String(req.headers['user-agent'] ?? '').slice(0, 300);
     await recordVisit({ ip, userAgent, signedIn });
-    const source = cleanSource((req.body ?? {}).src);
     if (source) await recordArrival(source, userAgent);
-  } catch (err) {
-    console.error('Mesure d’audience :', err);
-  }
+  });
 });
 
 const DAY = 86_400_000;

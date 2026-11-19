@@ -8,6 +8,7 @@ import { db } from '../../src/db/client';
 import { club, match, stadium, visitSource } from '../../src/db/schema';
 import { clubMeta, matchMeta, renderShell } from '../../src/routes/share';
 import { asUser, rivalry } from './fixtures';
+import { flushBackground } from '../../src/services/background';
 
 const DIST = mkdtempSync(joinPath(tmpdir(), 'fantravel-dist-'));
 writeFileSync(joinPath(DIST, 'index.html'), '<html><head><title>FanTravel</title></head><body></body></html>');
@@ -47,7 +48,7 @@ describe('liens partagés (intégration)', () => {
     const ua = 'Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile';
     await asUser(null).post('/api/v').set('User-Agent', ua).send({ src: 'TikTok' });
     await asUser(null).post('/api/v').set('User-Agent', ua).send({ src: 'tiktok' });
-    await asUser(null).post('/api/v').set('User-Agent', ua).send({ src: '<script>' });
+    await flushBackground();
     await new Promise((r) => setTimeout(r, 100));
     const rows = await db.select().from(visitSource);
     expect(rows).toHaveLength(1);

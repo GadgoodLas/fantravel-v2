@@ -2,6 +2,7 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeEach, vi } from 'vitest';
 import { db, pool } from '../../src/db/client';
+import { flushBackground } from '../../src/services/background';
 
 vi.mock('../../src/auth', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/auth')>();
@@ -42,6 +43,8 @@ beforeEach(async () => {
   if (!String(process.env.DATABASE_URL).includes('_test')) {
     throw new Error('Refus de vider une base qui ne finit pas par _test.');
   }
+  // Les tâches d'arrière-plan du test précédent finissent avant le nettoyage (sinon elles écrivent dans le suivant).
+  await flushBackground();
   await db.execute(sql.raw(`truncate table ${TABLES.map((t) => `"${t}"`).join(', ')} restart identity cascade`));
 });
 

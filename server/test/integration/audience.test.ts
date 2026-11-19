@@ -5,6 +5,7 @@ import { db } from '../../src/db/client';
 import { user, visitDaily, visitSalt, visitUnique } from '../../src/db/schema';
 import { resetAdminCache } from '../../src/services/admin';
 import { forgetPastVisitors, recordVisit } from '../../src/services/audience';
+import { flushBackground } from '../../src/services/background';
 import { asUser, createUser, join, rivalry } from './fixtures';
 
 const PHONE = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36';
@@ -44,7 +45,7 @@ describe('mesure d’audience (intégration)', () => {
     const fan = await createUser('Fan');
     expect((await asUser(null).post('/api/v').set('User-Agent', PHONE)).status).toBe(204);
     expect((await asUser(fan).post('/api/v').set('User-Agent', LAPTOP)).status).toBe(204);
-    await new Promise((r) => setTimeout(r, 100)); // enregistrement après la réponse
+    await flushBackground(); // enregistrement après la réponse
     const [day] = await db.select().from(visitDaily).where(eq(visitDaily.day, today()));
     expect(day.pageviews).toBe(2);
     expect(day.signedInVisitors).toBe(1);
