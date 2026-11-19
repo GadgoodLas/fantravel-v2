@@ -60,9 +60,14 @@ jobs:
           PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           set -euo pipefail
-          gpg --batch --pinentry-mode loopback --passphrase-fd 3 -d "$FILE" 3<<<"$PASSPHRASE" 2>/dev/null \
-            | gunzip | grep -q 'CREATE TABLE public.club'
-          echo "Copie déchiffrée et relue : OK"
+          # Déchiffrement complet dans un fichier temporaire (effacé ensuite), puis contrôle du contenu.
+          CHECK="$RUNNER_TEMP/verification.sql"
+          gpg --batch --pinentry-mode loopback --passphrase-fd 3 -d "$FILE" 3<<<"$PASSPHRASE" 2>/dev/null | gunzip > "$CHECK"
+          TABLES=$(grep -c '^CREATE TABLE ' "$CHECK" || true)
+          grep -q '^CREATE TABLE public.club ' "$CHECK"
+          grep -q '^-- PostgreSQL database dump complete' "$CHECK"
+          rm -f "$CHECK"
+          echo "Copie déchiffrée et relue : OK ($TABLES tables)"
 
       - name: Conserver 30 jours
         uses: actions/upload-artifact@v4
