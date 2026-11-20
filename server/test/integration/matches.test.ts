@@ -102,6 +102,33 @@ describe('page match (intégration)', () => {
     expect((await asUser(moderator).delete(`/api/matches/${matchId}/meetups/${meetupId}?clubId=${home}`)).status).toBe(404);
   });
 
+  it('infos de dernière minute : épinglées par un modérateur, visibles de tous, 3 au plus', async () => {
+    const { home, homeFan, matchId } = await rivalry();
+    const moderator = await createUser('Modérateur');
+    await join(moderator, home, 'moderator');
+    const url = `/api/matches/${matchId}/alerts`;
+
+    expect((await asUser(homeFan).post(url).send({ clubId: home, body: 'Métro fermé' })).status).toBe(403);
+    expect((await asUser(moderator).post(url).send({ clubId: home, body: '  ' })).status).toBe(400);
+    const posted = await asUser(moderator).post(url).send({ clubId: home, body: 'Métro L10 fermé, prenez la L8' });
+    expect(posted.status).toBe(201);
+    expect(posted.body[0]).toMatchObject({ body: 'Métro L10 fermé, prenez la L8' });
+
+    // Visible même sans compte.
+    const anonymous = await asUser(null).get(`/api/matches/${matchId}/room?clubId=${home}`);
+    expect(anonymous.body.alerts).toHaveLength(1);
+
+    await asUser(moderator).post(url).send({ clubId: home, body: 'Deux' });
+    await asUser(moderator).post(url).send({ clubId: home, body: 'Trois' });
+    expect((await asUser(moderator).post(url).send({ clubId: home, body: 'Quatre' })).status).toBe(409);
+
+    const alertId = posted.body[0].id;
+    expect((await asUser(homeFan).delete(`${url}/${alertId}?clubId=${home}`)).status).toBe(403);
+    const removed = await asUser(moderator).delete(`${url}/${alertId}?clubId=${home}`);
+    expect(removed.status).toBe(200);
+    expect(removed.body.map((a: { body: string }) => a.body)).toEqual(['Trois', 'Deux']);
+  });
+
   it('fiche du stade : modérateurs des deux clubs seulement ; devient le stade du club qui reçoit', async () => {
     const { home, away, homeFan, matchId } = await rivalry();
     const awayModerator = await createUser('Modérateur visiteur');

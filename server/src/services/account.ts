@@ -7,6 +7,7 @@ import {
   clubMember,
   feedback,
   match,
+  matchAlert,
   meetup,
   meetupVote,
   moderationLog,
@@ -42,7 +43,7 @@ export async function exportAccount(userId: string) {
     .from(user)
     .where(eq(user.id, userId));
 
-  const [clubs, posts, comments, reactions, messages, attendances, meetupVotes, meetupsCreated, reports, verifications, devices, moderation, feedbacks] = await Promise.all([
+  const [clubs, posts, comments, reactions, messages, attendances, meetupVotes, meetupsCreated, alertsPosted, reports, verifications, devices, moderation, feedbacks] = await Promise.all([
     db
       .select({ club: club.name, role: clubMember.role, joinedAt: clubMember.joinedAt, verifiedUntil: clubMember.verifiedUntil, mutedUntil: clubMember.mutedUntil })
       .from(clubMember)
@@ -65,6 +66,7 @@ export async function exportAccount(userId: string) {
       .where(eq(attendance.userId, userId)),
     db.select({ meetupId: meetupVote.meetupId }).from(meetupVote).where(eq(meetupVote.userId, userId)),
     db.select({ id: meetup.id, placeName: meetup.placeName, meetAt: meetup.meetAt }).from(meetup).where(eq(meetup.createdBy, userId)),
+    db.select({ body: matchAlert.body, createdAt: matchAlert.createdAt }).from(matchAlert).where(eq(matchAlert.createdBy, userId)),
     db
       .select({ type: report.targetType, targetId: report.targetId, reason: report.reason, createdAt: report.createdAt })
       .from(report)
@@ -92,6 +94,7 @@ export async function exportAccount(userId: string) {
     attendances,
     meetupVotes,
     meetupsCreated,
+    alertsPosted,
     reports,
     moderatorVerifications: verifications,
     notificationDevices: devices.length,
@@ -123,6 +126,7 @@ export async function deleteAccount(userId: string): Promise<void> {
     await tx.delete(postComment).where(eq(postComment.authorId, userId));
     // Les commentaires et réactions des autres sur ses posts partent avec les posts (cascade).
     await tx.delete(post).where(eq(post.authorId, userId));
+    await tx.delete(matchAlert).where(eq(matchAlert.createdBy, userId));
     const created = await tx.select({ id: meetup.id }).from(meetup).where(eq(meetup.createdBy, userId));
     if (created.length) await tx.delete(meetup).where(inArray(meetup.id, created.map((m) => m.id)));
     // Traces de modération laissées sur le contenu des autres : on garde la décision, pas le nom.

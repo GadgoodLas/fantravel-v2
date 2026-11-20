@@ -34,6 +34,8 @@ export const moderationActionEnum = pgEnum('moderation_action', [
   'moderator_revoked',
   'meetup_updated',
   'meetup_deleted',
+  'alert_posted',
+  'alert_removed',
 ]);
 export const reportResolutionEnum = pgEnum('report_resolution', ['removed', 'dismissed']);
 export const attendanceStatusEnum = pgEnum('attendance_status', ['going', 'at_stadium']);
@@ -234,6 +236,17 @@ export const meetup = pgTable('meetup', {
   meetAt: timestamp('meet_at', { withTimezone: true }).notNull(),
   // Rappel « 1 h avant » déjà envoyé (jamais deux fois, même après un redémarrage).
   reminderSentAt: timestamp('reminder_sent_at', { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+// Info de dernière minute épinglée en haut de la page du match par un modérateur du club
+// (« Métro L10 fermé, prenez la L8 »). Publique ; les présents reçoivent une notification.
+export const matchAlert = pgTable('match_alert', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  matchId: uuid('match_id').notNull().references(() => match.id),
+  clubId: uuid('club_id').notNull().references(() => club.id),
+  createdBy: text('created_by').notNull().references(() => user.id),
+  body: text('body').notNull(),
   createdAt: createdAt(),
 });
 

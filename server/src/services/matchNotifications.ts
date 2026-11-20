@@ -47,6 +47,17 @@ export async function notifyMeetupUpdated(m: { matchId: string; clubId: string; 
   }));
 }
 
+// Info de dernière minute épinglée : tous les présents, même s'ils regardent le salon.
+export async function notifyMatchAlert(a: { matchId: string; clubId: string; createdBy: string; body: string }) {
+  const recipients = (await attendingMembers(a.matchId, a.clubId)).filter((id) => id !== a.createdBy);
+  return notifyUsers(recipients, (locale) => ({
+    title: tr(locale, { fr: '📢 Info de dernière minute', en: '📢 Last-minute info', nl: '📢 Laatste nieuws' }),
+    body: a.body,
+    url: TAB_MATCH,
+    tag: `alert-${a.matchId}`,
+  }));
+}
+
 // Nouveau message : les présents qui ne sont pas déjà dans le salon, regroupés par fenêtre de 5 min.
 export async function notifyChatMessage(m: { matchId: string; clubId: string; authorId: string; authorName: string; body: string }) {
   const [attending, inRoom] = await Promise.all([attendingMembers(m.matchId, m.clubId), roomMemberIds(m.matchId, m.clubId)]);

@@ -1,7 +1,7 @@
 // Onglet « Match » : présence, point de rendez-vous, présents et salon en direct.
 // Réservé aux membres du club ; les autres voient le match et le nombre de présents.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { api, ApiError, type Attendee, type AttendanceStatus, type ChatMessage, type MatchRoom as Room, type Meetup, type NextMatch } from '../api';
+import { api, ApiError, type MatchAlert, type Attendee, type AttendanceStatus, type ChatMessage, type MatchRoom as Room, type Meetup, type NextMatch } from '../api';
 import { useI18n, dateLocale } from '../i18n';
 import { describeError } from '../lib/errors';
 import { getSocket } from '../lib/socket';
@@ -53,6 +53,15 @@ export function MatchRoom({ clubId, clubName, next, refreshKey, onRequestLogin }
   return (
     <div className="flex flex-col gap-5">
       <MatchCard match={next} />
+      {room && matchId && (room.alerts.length > 0 || room.viewer.isModerator) && (
+        <Alerts
+          alerts={room.alerts}
+          isModerator={room.viewer.isModerator}
+          matchId={matchId}
+          clubId={clubId}
+          onChange={(alerts) => setRoom((r) => (r ? { ...r, alerts } : r))}
+        />
+      )}
       <p className="-mt-2 text-center text-sm text-muted">{goingText}</p>
       {error && <p className="text-center text-sm text-danger">{error}</p>}
 
@@ -71,6 +80,89 @@ export function MatchRoom({ clubId, clubName, next, refreshKey, onRequestLogin }
         <MemberRoom key={`${matchId}:${clubId}`} room={room} matchId={matchId} clubId={clubId} setRoom={setRoom} match={next} clubName={clubName} />
       )}
     </div>
+  );
+}
+
+// ---------- Infos de dernière minute (épinglées par les modérateurs, visibles de tous) ----------
+
+const ALERT_MAX = 200;
+
+function Alerts({ alerts, isModerator, matchId, clubId, onChange }: { alerts: MatchAlert[]; isModerator: boolean; matchId: string; clubId: string; onChange: (alerts: MatchAlert[]) => void }) {
+  const { t, relativeTime } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function post(e: FormEvent) {
+    e.preventDefault();
+    if (!text.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      onChange(await api.postAlert(matchId, clubId, text.trim()));
+      setText('');
+      setOpen(false);
+    } catch (err) {
+      setError(describeError(err, t));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(a: MatchAlert) {
+    if (!window.confirm(t('alerts.removeConfirm'))) return;
+    try {
+      onChange(await api.deleteAlert(matchId, clubId, a.id));
+    } catch (err) {
+      window.alert(describeError(err, t));
+    }
+  }
+
+  return (
+    <section aria-label={t('alerts.title')} className="flex flex-col gap-2">
+      {alerts.map((a) => (
+        <div key={a.id} role="alert" className="rounded-2xl border border-amber-400/60 bg-amber-400/15 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-amber-300">📢 {t('alerts.title')} · {relativeTime(a.createdAt)}</p>
+          <p className="mt-1 whitespace-pre-line font-semibold">{a.body}</p>
+          {isModerator && (
+            <button type="button" onClick={() => remove(a)} className="mt-2 h-9 text-sm text-muted underline">
+              {t('alerts.remove')}
+            </button>
+          )}
+        </div>
+      ))}
+      {isModerator && !open && alerts.length < 3 && (
+        <button type="button" onClick={() => setOpen(true)} className="h-11 rounded-full border border-line text-sm font-medium">
+          📢 {t('alerts.add')}
+        </button>
+      )}
+      {isModerator && open && (
+        <form onSubmit={post} className="flex flex-col gap-2 rounded-2xl bg-night-2 p-4">
+          <label htmlFor="alert-body" className="text-sm text-muted">
+            {t('alerts.hint')}
+          </label>
+          <textarea
+            id="alert-body"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            maxLength={ALERT_MAX}
+            rows={3}
+            placeholder={t('alerts.placeholder')}
+            className="rounded-xl bg-night p-3"
+          />
+          {error && <p className="text-sm text-danger">{error}</p>}
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setOpen(false)} className="h-11 flex-1 rounded-full border border-line text-sm">
+              {t('common.cancel')}
+            </button>
+            <button type="submit" disabled={busy || !text.trim()} className="h-11 flex-1 rounded-full bg-brand text-sm font-semibold disabled:opacity-60">
+              {t('alerts.publish')}
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
   );
 }
 
@@ -111,6 +203,12 @@ function MemberRoom({ room, matchId, clubId, setRoom, match, clubName }: MemberR
         .then((meetups) => setRoom((r) => (r ? { ...r, meetups } : r)))
         .catch(() => undefined);
     };
+    const onAlerts = () => {
+      api
+        .room(matchId, clubId)
+        .then((fresh) => setRoom((r) => (r ? { ...r, alerts: fresh.alerts } : r)))
+        .catch(() => undefined);
+    };
     const onDelete = ({ id }: { id: string }) =>
       setRoom((r) => (r ? { ...r, messages: r.messages.filter((x) => x.id !== id) } : r));
     const onDisconnect = () => setConnected(false);
@@ -121,6 +219,7 @@ function MemberRoom({ room, matchId, clubId, setRoom, match, clubName }: MemberR
     socket.on('message:delete', onDelete);
     socket.on('attendance:update', onAttendance);
     socket.on('meetup:update', onMeetups);
+    socket.on('alerts:update', onAlerts);
     if (socket.connected) join();
     else socket.connect();
 
@@ -132,6 +231,7 @@ function MemberRoom({ room, matchId, clubId, setRoom, match, clubName }: MemberR
       socket.off('message:delete', onDelete);
       socket.off('attendance:update', onAttendance);
       socket.off('meetup:update', onMeetups);
+      socket.off('alerts:update', onAlerts);
     };
   }, [matchId, clubId, setRoom]);
 

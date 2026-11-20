@@ -126,9 +126,16 @@ export interface StadiumInput {
   notes: string;
 }
 
+export interface MatchAlert {
+  id: string;
+  body: string;
+  createdAt: string;
+}
+
 export interface MatchRoom {
   match: { id: string; kickoffAt: string; isMatchDay: boolean };
   goingCount: number;
+  alerts: MatchAlert[];
   viewer: { userId: string | null; signedIn: boolean; isMember: boolean; isModerator: boolean; attendance: AttendanceStatus | null };
   attendees: Attendee[];
   meetups: Meetup[];
@@ -184,7 +191,9 @@ export type ModerationAction =
   | 'moderator_approved'
   | 'moderator_revoked'
   | 'meetup_updated'
-  | 'meetup_deleted';
+  | 'meetup_deleted'
+  | 'alert_posted'
+  | 'alert_removed';
 
 export interface ModeratorSummary {
   user: { id: string; name: string; email: string; image: string | null };
@@ -326,6 +335,9 @@ export const api = {
     request<Meetup[]>('PATCH', `/api/matches/${matchId}/meetups/${meetupId}`, { clubId, placeName, meetAt }),
   deleteMeetup: (matchId: string, clubId: string, meetupId: string) =>
     request<Meetup[]>('DELETE', `/api/matches/${matchId}/meetups/${meetupId}?clubId=${clubId}`),
+  postAlert: (matchId: string, clubId: string, body: string) => request<MatchAlert[]>('POST', `/api/matches/${matchId}/alerts`, { clubId, body }),
+  deleteAlert: (matchId: string, clubId: string, alertId: string) =>
+    request<MatchAlert[]>('DELETE', `/api/matches/${matchId}/alerts/${alertId}?clubId=${clubId}`),
   voteMeetup: (matchId: string, clubId: string, meetupId: string, on: boolean) =>
     request<Meetup[]>(on ? 'PUT' : 'DELETE', `/api/matches/${matchId}/meetups/${meetupId}/vote`, { clubId }),
   sendMessage: (matchId: string, clubId: string, body: string, clientId?: string) =>

@@ -107,16 +107,16 @@ export async function storyImage(match: NextMatch, texts: StoryTexts): Promise<B
 
   ctx.fillStyle = '#ffffff';
   ctx.font = '600 46px system-ui, sans-serif';
-  wrap(ctx, texts.footer, W - 160).forEach((l, i) => ctx.fillText(l, W / 2, H - 330 + i * 58));
+  wrap(ctx, texts.footer, W - 160).forEach((l, i) => ctx.fillText(l, W / 2, H - 470 + i * 58));
   ctx.fillStyle = '#2f6bff';
   const pillW = 520;
   ctx.beginPath();
-  ctx.roundRect((W - pillW) / 2, H - 230, pillW, 110, 55);
+  ctx.roundRect((W - pillW) / 2, H - 360, pillW, 110, 55);
   ctx.fill();
   ctx.fillStyle = '#ffffff';
   ctx.font = '800 52px system-ui, sans-serif';
   ctx.textBaseline = 'middle';
-  ctx.fillText('fantravel.app', W / 2, H - 175);
+  ctx.fillText('fantravel.app', W / 2, H - 305);
 
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob'))), 'image/png'));
 }

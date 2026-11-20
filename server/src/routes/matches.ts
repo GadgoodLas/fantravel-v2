@@ -4,7 +4,7 @@
 import { Router, type Request, type Response } from 'express';
 import { and, asc, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '../db/client';
-import { attendance, club, match, meetup, meetupVote, message, stadium, user } from '../db/schema';
+import { attendance, club, match, matchAlert, meetup, meetupVote, message, stadium, user } from '../db/schema';
 import { currentSession, optionalSession, requireAuth } from '../middleware/requireAuth';
 import { emitToRoom } from '../realtime';
 import { isActiveModerator, isMatchDay, matchForClub, membershipOf, rejectIfMuted } from '../services/matchRoom';
@@ -12,7 +12,7 @@ import { isUuid } from '../utils/ids';
 import { cleanBody } from './posts';
 import { inBackground } from '../services/background';
 import { logModeration } from '../services/moderationLog';
-import { notifyChatMessage, notifyMeetupCreated, notifyMeetupUpdated } from '../services/matchNotifications';
+import { notifyChatMessage, notifyMatchAlert, notifyMeetupCreated, notifyMeetupUpdated } from '../services/matchNotifications';
 
 export const MESSAGE_MAX_LENGTH = 300;
 export const PLACE_MAX_LENGTH = 120;
@@ -81,6 +81,8 @@ matchesRouter.get('/:matchId/room', async (req, res) => {
   const base = {
     match: { id: m.id, kickoffAt: m.kickoffAt, isMatchDay: isMatchDay(m.kickoffAt) },
     goingCount,
+    // Infos de dernière minute : publiques (un supporter sans compte doit aussi savoir que le métro est fermé).
+    alerts: await alerts(p.matchId, p.clubId),
     viewer: {
       userId: viewerId,
       signedIn: Boolean(viewerId),
@@ -109,6 +111,72 @@ matchesRouter.get('/:matchId/room', async (req, res) => {
 
   base.viewer.attendance = people.find((a) => a.user.id === viewerId)?.status ?? null;
   res.json({ ...base, attendees: people, meetups: points, messages: recent.reverse() });
+});
+
+const ALERT_MAX_LENGTH = 200;
+const ALERTS_MAX = 3;
+
+async function alerts(matchId: string, clubId: string) {
+  return db
+    .select({ id: matchAlert.id, body: matchAlert.body, createdAt: matchAlert.createdAt })
+    .from(matchAlert)
+    .where(and(eq(matchAlert.matchId, matchId), eq(matchAlert.clubId, clubId)))
+    .orderBy(desc(matchAlert.createdAt));
+}
+
+// POST /api/matches/:matchId/alerts { clubId, body } — modérateurs vérifiés ; 3 infos épinglées au plus.
+matchesRouter.post('/:matchId/alerts', requireAuth, async (req, res) => {
+  const { user: me } = currentSession(res);
+  const p = ids(req);
+  const body = cleanBody((req.body ?? {}).body, ALERT_MAX_LENGTH);
+  if (!p || !body) {
+    res.status(400).json({ error: 'Écris l’info à épingler.' });
+    return;
+  }
+  if (!(await matchForClub(p.matchId, p.clubId))) {
+    res.status(404).json({ error: 'Salon introuvable.' });
+    return;
+  }
+  if (!isActiveModerator(await membershipOf(me.id, p.clubId))) {
+    res.status(403).json({ error: 'Seul un modérateur vérifié du club peut épingler une info.' });
+    return;
+  }
+  if ((await alerts(p.matchId, p.clubId)).length >= ALERTS_MAX) {
+    res.status(409).json({ error: 'Trois infos sont déjà épinglées : retire-en une d’abord.' });
+    return;
+  }
+  await db.insert(matchAlert).values({ matchId: p.matchId, clubId: p.clubId, createdBy: me.id, body });
+  await logModeration({ clubId: p.clubId, actorId: me.id, action: 'alert_posted', targetType: 'match', targetId: p.matchId, details: body });
+  emitToRoom(p.matchId, p.clubId, 'alerts:update', null);
+  const { matchId, clubId } = p;
+  inBackground('Notification info épinglée', () => notifyMatchAlert({ matchId, clubId, createdBy: me.id, body }));
+  res.status(201).json(await alerts(p.matchId, p.clubId));
+});
+
+// DELETE /api/matches/:matchId/alerts/:alertId?clubId= — modérateurs vérifiés.
+matchesRouter.delete('/:matchId/alerts/:alertId', requireAuth, async (req, res) => {
+  const { user: me } = currentSession(res);
+  const p = ids(req);
+  const alertId = String(req.params.alertId);
+  if (!p || !isUuid(alertId)) {
+    res.status(404).json({ error: 'Info introuvable.' });
+    return;
+  }
+  if (!isActiveModerator(await membershipOf(me.id, p.clubId))) {
+    res.status(403).json({ error: 'Seul un modérateur vérifié du club peut retirer une info.' });
+    return;
+  }
+  const removed = await db
+    .delete(matchAlert)
+    .where(and(eq(matchAlert.id, alertId), eq(matchAlert.matchId, p.matchId), eq(matchAlert.clubId, p.clubId)))
+    .returning({ body: matchAlert.body });
+  if (!removed.length) {
+    res.status(404).json({ error: 'Info introuvable.' });
+    return;
+  }
+  await logModeration({ clubId: p.clubId, actorId: me.id, action: 'alert_removed', targetType: 'match', targetId: p.matchId, details: removed[0].body });
+  emitToRoom(p.matchId, p.clubId, 'alerts:update', null);
+  res.json(await alerts(p.matchId, p.clubId));
 });
 
 // PUT /api/matches/:matchId/attendance { clubId, status: 'going' | 'at_stadium' } ; DELETE pour annuler.
