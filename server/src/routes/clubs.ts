@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { and, asc, count, eq, gte, ilike, or } from 'drizzle-orm';
+import { and, asc, count, eq, gt, gte, ilike, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db } from '../db/client';
 import { club, clubMember, competition, match, stadium } from '../db/schema';
@@ -51,7 +51,13 @@ clubsRouter.get('/:id', async (req, res) => {
     .from(clubMember)
     .where(eq(clubMember.clubId, clubId));
 
-  res.json({ ...row, stadium: row.stadium?.id ? row.stadium : null, memberCount });
+  // Au moins un modérateur vérifié en cours de validité (l'admin ne compte pas) : sinon l'app invite à le devenir.
+  const [{ value: moderatorCount }] = await db
+    .select({ value: count() })
+    .from(clubMember)
+    .where(and(eq(clubMember.clubId, clubId), eq(clubMember.role, 'moderator'), gt(clubMember.verifiedUntil, new Date())));
+
+  res.json({ ...row, stadium: row.stadium?.id ? row.stadium : null, memberCount, hasModerator: moderatorCount > 0 });
 });
 
 // GET /api/clubs/:id/next-match — prochain match du club

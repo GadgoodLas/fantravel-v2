@@ -12,6 +12,7 @@ export interface ClubDetail extends ClubSummary {
   shortName: string | null;
   stadium: { id: string; name: string; city: string | null } | null;
   memberCount: number;
+  hasModerator: boolean;
 }
 
 interface ClubRef {

@@ -4,6 +4,7 @@ import { getSocket } from '../lib/socket';
 import { countPageView } from '../lib/audience';
 import { clubInviteUrl } from '../lib/deepLink';
 import { ShareButton } from './ShareButton';
+import { ModeratorCall } from './ModeratorCall';
 import { api, type ClubDetail, type Me, type NextMatch } from '../api';
 import { useI18n } from '../i18n';
 import { useStoredState } from '../lib/storage';
@@ -33,6 +34,14 @@ export function MainTabs({ clubId, adminView, onAdminView, me, signedIn, onChang
   const [club, setClub] = useState<ClubDetail | null>(null);
   const [next, setNext] = useState<NextMatch | null | undefined>(undefined);
   const [profileOpen, setProfileOpen] = useState(false);
+  // Ouvert depuis l'appel « Deviens modérateur » : le profil s'ouvre sur la partie Modération.
+  const [profileFocus, setProfileFocus] = useState<'moderation' | null>(null);
+  const isModeratorHere = Boolean(me?.isAdmin || me?.clubs.some((c) => c.id === clubId && c.role === 'moderator'));
+  const callModerator = club && !club.hasModerator && !isModeratorHere ? club.name : null;
+  const becomeModerator = () => {
+    setProfileFocus('moderation');
+    setProfileOpen(true);
+  };
   const online = useOnline();
 
   // Une page vue par onglet affiché (mesure d'audience anonyme).
@@ -124,6 +133,8 @@ export function MainTabs({ clubId, adminView, onAdminView, me, signedIn, onChang
             signedIn={signedIn}
             refreshKey={`${me?.id ?? 'anon'}:${me?.clubs.map((c) => c.id).join(',') ?? ''}`}
             onRequestLogin={() => setProfileOpen(true)}
+            callModerator={callModerator}
+            onBecomeModerator={becomeModerator}
           />
         )}
         {tab === 'match' && (
@@ -133,6 +144,8 @@ export function MainTabs({ clubId, adminView, onAdminView, me, signedIn, onChang
             next={next}
             refreshKey={`${me?.id ?? 'anon'}:${me?.clubs.map((c) => `${c.id}:${c.role}`).join(',') ?? ''}`}
             onRequestLogin={() => setProfileOpen(true)}
+            callModerator={callModerator}
+            onBecomeModerator={becomeModerator}
           />
         )}
         {tab === 'trip' && <TripTab clubId={clubId} next={next} />}
@@ -154,7 +167,11 @@ export function MainTabs({ clubId, adminView, onAdminView, me, signedIn, onChang
           me={me}
           signedIn={signedIn}
           club={club}
-          onClose={() => setProfileOpen(false)}
+          focus={profileFocus}
+          onClose={() => {
+            setProfileOpen(false);
+            setProfileFocus(null);
+          }}
           onAdminView={(id) => {
             setProfileOpen(false);
             onAdminView(id);
@@ -192,9 +209,11 @@ interface ClubTabProps {
   signedIn: boolean;
   refreshKey: string;
   onRequestLogin: () => void;
+  callModerator: string | null;
+  onBecomeModerator: () => void;
 }
 
-function ClubTab({ club, clubId, next, signedIn, refreshKey, onRequestLogin }: ClubTabProps) {
+function ClubTab({ club, clubId, next, signedIn, refreshKey, onRequestLogin, callModerator, onBecomeModerator }: ClubTabProps) {
   const { t } = useI18n();
   const members = club?.memberCount ?? 0;
   const membersText =
@@ -219,6 +238,7 @@ function ClubTab({ club, clubId, next, signedIn, refreshKey, onRequestLogin }: C
           label={t('share.invite')}
         />
       )}
+      {callModerator && <ModeratorCall clubName={callModerator} onBecome={onBecomeModerator} />}
 
       <section>
         <h2 className="mb-2 text-sm font-semibold tracking-wide text-muted uppercase">{t('match.next')}</h2>

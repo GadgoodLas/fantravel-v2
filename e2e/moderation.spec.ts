@@ -30,3 +30,12 @@ test('signalement traité par un modérateur du club', async ({ browser, request
   await auteur.reload();
   await expect(auteur.getByText('Message insultant envers l’arbitre')).toHaveCount(0);
 });
+
+test('club sans modérateur : l’appel « Devenir modérateur » ouvre le profil sur la vérification', async ({ browser, request }) => {
+  const seed = await reset(request);
+  const fan = await supporter(browser, seed, 'volontaire@e2e.test');
+  await expect(fan.getByText(/n’a pas encore de modérateur/)).toBeVisible();
+  await fan.getByRole('button', { name: 'Devenir modérateur' }).click();
+  const profile = fan.getByRole('dialog', { name: 'Profil' });
+  await expect(profile.getByText('Devenir modérateur du club')).toBeInViewport();
+});

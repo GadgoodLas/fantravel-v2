@@ -1,5 +1,5 @@
 // Panneau du profil : identité, langue, club, déconnexion (ou connexion).
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, type ClubDetail, type Me } from '../api';
 import { authClient } from '../authClient';
 import { useI18n, type Locale, LOCALES, LOCALE_NAMES } from '../i18n';
@@ -19,9 +19,15 @@ interface Props {
   onClose: () => void;
   onChangeClub: () => void;
   onAdminView: (clubId: string | null) => void;
+  focus?: 'moderation' | null;
 }
 
-export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub, onAdminView }: Props) {
+export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub, onAdminView, focus = null }: Props) {
+  const moderationRef = useRef<HTMLElement>(null);
+  // Ouvert depuis « Deviens modérateur » : on amène la partie Modération à l'écran.
+  useEffect(() => {
+    if (focus === 'moderation' && signedIn) moderationRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [focus, signedIn, club]);
   const { t, locale, setLocale } = useI18n();
 
   useEffect(() => {
@@ -158,7 +164,7 @@ export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub, onAdmi
         </section>
 
         {signedIn && club && (
-          <section className="mb-6">
+          <section ref={moderationRef} className="mb-6 scroll-mt-4">
             <h3 className="mb-2 text-sm font-semibold tracking-wide text-muted uppercase">{t('profile.moderation')}</h3>
             <VerificationCard clubId={club.id} onOpenReports={() => setView('reports')} />
             {me?.isAdmin && (

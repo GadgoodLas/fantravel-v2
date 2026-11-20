@@ -11,6 +11,7 @@ import { MatchCard } from './MatchCard';
 import { ReportButton } from './ReportButton';
 import { StoryShare } from './StoryShare';
 import { MatchDay } from './MatchDay';
+import { ModeratorCall } from './ModeratorCall';
 
 const MESSAGE_MAX = 300;
 
@@ -20,9 +21,11 @@ interface Props {
   next: NextMatch | null | undefined;
   refreshKey: string;
   onRequestLogin: () => void;
+  callModerator: string | null;
+  onBecomeModerator: () => void;
 }
 
-export function MatchRoom({ clubId, clubName, next, refreshKey, onRequestLogin }: Props) {
+export function MatchRoom({ clubId, clubName, next, refreshKey, onRequestLogin, callModerator, onBecomeModerator }: Props) {
   const { t } = useI18n();
   const [room, setRoom] = useState<Room | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +68,7 @@ export function MatchRoom({ clubId, clubName, next, refreshKey, onRequestLogin }
         />
       )}
       <p className="-mt-2 text-center text-sm text-muted">{goingText}</p>
+      {callModerator && room && room.meetups.length === 0 && <ModeratorCall clubName={callModerator} onBecome={onBecomeModerator} />}
       {error && <p className="text-center text-sm text-danger">{error}</p>}
 
       {room && !room.viewer.isMember && (
