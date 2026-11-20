@@ -1,17 +1,14 @@
 // Devenir modérateur vérifié : le supporter envoie une photo de son abonnement (ou de sa carte de membre),
-// l'administrateur de FanTravel la regarde et décide. La photo est supprimée dès la décision.
+// l'administrateur de FanTravel, ou 3 modérateurs vérifiés du même club, la regardent et décident. La photo est supprimée dès la décision.
 // Validé = modérateur jusqu'à la fin de la saison (31 juillet), à renouveler ensuite.
 import { createHmac, randomUUID } from 'node:crypto';
 import express, { Router, type NextFunction, type Request, type Response } from 'express';
-import { and, asc, desc, eq, gte } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, inArray } from 'drizzle-orm';
 import { db } from '../db/client';
-import { club, clubMember, moderationLog, user, verificationRequest } from '../db/schema';
+import { club, clubMember, moderationLog, moderatorFlag, user, verificationRequest, verificationVote } from '../db/schema';
 import { currentSession, requireAuth } from '../middleware/requireAuth';
 import { isActiveModerator, membershipOf } from '../services/matchRoom';
-import { dateLocale, notifyUsers, tr } from '../services/push';
-import { inBackground } from '../services/background';
-import { endOfSeason } from '../services/season';
-import { logModeration } from '../services/moderationLog';
+import { decideVerification, FLAG_WINDOW_DAYS, PEER_THRESHOLD, pendingRequest, revokeModerator } from '../services/moderators';
 import { adminFeedbackRouter } from './feedback';
 import { openReports } from './moderation';
 import { adminStatsRouter } from './stats';
@@ -21,7 +18,6 @@ import {
   isStorageConfigured,
   MAX_IMAGE_BYTES,
   PROOF_BUCKET,
-  removeObjects,
   signedUrl,
   sniffImageType,
   uploadImage,
@@ -56,7 +52,7 @@ function acceptedCode(userId: string, clubId: string, submitted: unknown, now = 
 
 export const DECLARED_NAME_MAX = 80;
 // Version en vigueur de /charte-moderateurs.html : à augmenter si la charte change.
-export const CHARTER_VERSION = 1;
+export const CHARTER_VERSION = 2;
 
 // ---------- Côté supporter : /api/clubs/:clubId/verification ----------
 
@@ -184,6 +180,155 @@ clubVerificationRouter.post(
   },
 );
 
+// ---------- Entre modérateurs du club : /api/clubs/:clubId/verification/peers ----------
+// 3 modérateurs vérifiés du club valident un nouveau modérateur, ou retirent le rôle à l'un d'eux.
+
+async function requireClubModerator(req: Request, res: Response): Promise<{ me: { id: string }; clubId: string } | null> {
+  const { user: me } = currentSession(res);
+  const clubId = clubIdOf(req);
+  if (!clubId) {
+    res.status(404).json({ error: 'Club introuvable.' });
+    return null;
+  }
+  if (!isActiveModerator(await membershipOf(me.id, clubId))) {
+    res.status(403).json({ error: 'Réservé aux modérateurs vérifiés du club.' });
+    return null;
+  }
+  return { me, clubId };
+}
+
+// GET /peers/requests — demandes en attente pour ce club (sauf la sienne), avec la photo (lien de 10 minutes).
+clubVerificationRouter.get('/peers/requests', async (req, res) => {
+  const ctx = await requireClubModerator(req, res);
+  if (!ctx) return;
+  const rows = await db
+    .select({
+      id: verificationRequest.id,
+      proofPath: verificationRequest.proofUrl,
+      declaredName: verificationRequest.declaredName,
+      challengeCode: verificationRequest.challengeCode,
+      createdAt: verificationRequest.createdAt,
+      user: { id: user.id, name: user.name, image: user.image },
+    })
+    .from(verificationRequest)
+    .innerJoin(user, eq(verificationRequest.userId, user.id))
+    .where(and(eq(verificationRequest.clubId, ctx.clubId), eq(verificationRequest.status, 'pending')))
+    .orderBy(asc(verificationRequest.createdAt))
+    .limit(20);
+  const votes = rows.length
+    ? await db
+        .select({ requestId: verificationVote.requestId, moderatorId: verificationVote.moderatorId })
+        .from(verificationVote)
+        .where(inArray(verificationVote.requestId, rows.map((r) => r.id)))
+    : [];
+  const items = await Promise.all(
+    rows
+      .filter((r) => r.user.id !== ctx.me.id)
+      .map(async ({ proofPath, ...r }) => {
+        const mine = votes.filter((v) => v.requestId === r.id);
+        return {
+          ...r,
+          proofUrl: proofPath ? await signedUrl(PROOF_BUCKET, proofPath).catch(() => null) : null,
+          votes: mine.length,
+          votedByMe: mine.some((v) => v.moderatorId === ctx.me.id),
+          needed: PEER_THRESHOLD,
+        };
+      }),
+  );
+  res.json(items);
+});
+
+// POST /peers/requests/:id/confirm — je confirme ce justificatif. Au 3e modérateur, la demande est validée.
+clubVerificationRouter.post('/peers/requests/:id/confirm', async (req, res) => {
+  const ctx = await requireClubModerator(req, res);
+  if (!ctx) return;
+  const id = String(req.params.id);
+  const request = isUuid(id) ? await pendingRequest(id) : null;
+  if (!request || request.clubId !== ctx.clubId) {
+    res.status(404).json({ error: 'Demande introuvable ou déjà traitée.' });
+    return;
+  }
+  if (request.userId === ctx.me.id) {
+    res.status(403).json({ error: 'Tu ne peux pas confirmer ta propre demande.' });
+    return;
+  }
+  await db.insert(verificationVote).values({ requestId: id, moderatorId: ctx.me.id }).onConflictDoNothing();
+  const [{ value: votes }] = await db.select({ value: count() }).from(verificationVote).where(eq(verificationVote.requestId, id));
+  if (votes >= PEER_THRESHOLD) {
+    await decideVerification(request, true, ctx.me.id, true);
+    res.json({ status: 'approved', votes });
+    return;
+  }
+  res.json({ status: 'pending', votes });
+});
+
+// GET /peers/moderators — les autres modérateurs vérifiés du club, et si je les ai signalés.
+clubVerificationRouter.get('/peers/moderators', async (req, res) => {
+  const ctx = await requireClubModerator(req, res);
+  if (!ctx) return;
+  const mods = await db
+    .select({ id: user.id, name: user.name, image: user.image, verifiedUntil: clubMember.verifiedUntil })
+    .from(clubMember)
+    .innerJoin(user, eq(clubMember.userId, user.id))
+    .where(and(eq(clubMember.clubId, ctx.clubId), eq(clubMember.role, 'moderator'), gte(clubMember.verifiedUntil, new Date())))
+    .orderBy(asc(user.name));
+  const mine = await db
+    .select({ targetId: moderatorFlag.targetId })
+    .from(moderatorFlag)
+    .where(and(eq(moderatorFlag.clubId, ctx.clubId), eq(moderatorFlag.reporterId, ctx.me.id), gte(moderatorFlag.createdAt, flagSince())));
+  res.json(mods.filter((m) => m.id !== ctx.me.id).map((m) => ({ ...m, flaggedByMe: mine.some((f) => f.targetId === m.id) })));
+});
+
+function flagSince() {
+  return new Date(Date.now() - FLAG_WINDOW_DAYS * 86_400_000);
+}
+
+// POST /peers/moderators/:userId/flag { reason? } — signaler un modérateur. Au 3e signalement (60 jours), rôle retiré.
+clubVerificationRouter.post('/peers/moderators/:userId/flag', async (req, res) => {
+  const ctx = await requireClubModerator(req, res);
+  if (!ctx) return;
+  const targetId = String(req.params.userId);
+  if (targetId === ctx.me.id) {
+    res.status(400).json({ error: 'Tu ne peux pas te signaler toi-même.' });
+    return;
+  }
+  const target = await membershipOf(targetId, ctx.clubId);
+  const [real] = await db
+    .select({ role: clubMember.role })
+    .from(clubMember)
+    .where(and(eq(clubMember.userId, targetId), eq(clubMember.clubId, ctx.clubId)));
+  if (!real || !isActiveModerator(target)) {
+    res.status(404).json({ error: 'Modérateur introuvable.' });
+    return;
+  }
+  const reasonRaw = (req.body ?? {}).reason;
+  const reason = typeof reasonRaw === 'string' && reasonRaw.trim() ? reasonRaw.trim().slice(0, 300) : null;
+  await db
+    .insert(moderatorFlag)
+    .values({ clubId: ctx.clubId, targetId, reporterId: ctx.me.id, reason })
+    .onConflictDoUpdate({ target: [moderatorFlag.clubId, moderatorFlag.targetId, moderatorFlag.reporterId], set: { reason, createdAt: new Date() } });
+  const [{ value: flags }] = await db
+    .select({ value: count() })
+    .from(moderatorFlag)
+    .where(and(eq(moderatorFlag.clubId, ctx.clubId), eq(moderatorFlag.targetId, targetId), gte(moderatorFlag.createdAt, flagSince())));
+  if (flags >= PEER_THRESHOLD) {
+    await revokeModerator(targetId, ctx.clubId, ctx.me.id, true);
+    res.json({ revoked: true });
+    return;
+  }
+  res.json({ revoked: false });
+});
+
+// DELETE /peers/moderators/:userId/flag — retirer mon signalement.
+clubVerificationRouter.delete('/peers/moderators/:userId/flag', async (req, res) => {
+  const ctx = await requireClubModerator(req, res);
+  if (!ctx) return;
+  await db
+    .delete(moderatorFlag)
+    .where(and(eq(moderatorFlag.clubId, ctx.clubId), eq(moderatorFlag.targetId, String(req.params.userId)), eq(moderatorFlag.reporterId, ctx.me.id)));
+  res.status(204).end();
+});
+
 // ---------- Côté administrateur : /api/admin ----------
 
 export const adminRouter = Router();
@@ -243,62 +388,12 @@ adminRouter.post('/verifications/:id', async (req, res) => {
     res.status(400).json({ error: 'Requête invalide.' });
     return;
   }
-  const [request] = await db
-    .select({ id: verificationRequest.id, userId: verificationRequest.userId, clubId: verificationRequest.clubId, proofPath: verificationRequest.proofUrl, clubName: club.name })
-    .from(verificationRequest)
-    .innerJoin(club, eq(verificationRequest.clubId, club.id))
-    .where(and(eq(verificationRequest.id, id), eq(verificationRequest.status, 'pending')))
-    .limit(1);
+  const request = await pendingRequest(id);
   if (!request) {
     res.status(404).json({ error: 'Demande introuvable ou déjà traitée.' });
     return;
   }
-
-  const until = endOfSeason();
-  await db.transaction(async (tx) => {
-    await tx
-      .update(verificationRequest)
-      .set({ status: approve ? 'approved' : 'rejected', reviewedBy: admin.id, reviewedAt: new Date(), proofUrl: null, declaredName: null })
-      .where(eq(verificationRequest.id, request.id));
-    if (approve) {
-      await tx
-        .update(clubMember)
-        .set({ role: 'moderator', verifiedUntil: until, verificationMethod: 'proof', mutedUntil: null })
-        .where(and(eq(clubMember.userId, request.userId), eq(clubMember.clubId, request.clubId)));
-    }
-  });
-
-  if (approve) {
-    await logModeration({ clubId: request.clubId, actorId: admin.id, action: 'moderator_approved', targetType: 'user', targetId: request.userId });
-  }
-
-  // Justificatif supprimé quelle que soit la décision : on ne garde aucune pièce personnelle.
-  if (request.proofPath) {
-    const path = request.proofPath;
-    inBackground('Suppression du justificatif', () => removeObjects(PROOF_BUCKET, [path]));
-  }
-  inBackground('Notification vérification', () =>
-    notifyUsers([request.userId], (locale) =>
-      approve
-        ? {
-            title: tr(locale, { fr: '✅ Tu es modérateur vérifié', en: '✅ You are a verified moderator', nl: '✅ Je bent geverifieerd moderator' }),
-            body: `${request.clubName} · ${tr(locale, { fr: 'jusqu’au', en: 'until', nl: 'tot' })} ${until.toLocaleDateString(dateLocale(locale))}`,
-            url: '/',
-            tag: `verification-${request.clubId}`,
-          }
-        : {
-            title: tr(locale, { fr: 'Vérification refusée', en: 'Verification declined', nl: 'Verificatie afgewezen' }),
-            body: tr(locale, {
-              fr: 'Le justificatif n’a pas pu être validé. Tu peux en envoyer un autre depuis ton profil.',
-              en: 'Your proof could not be validated. You can send another one from your profile.',
-              nl: 'Je bewijs kon niet worden goedgekeurd. Je kunt een nieuw bewijs sturen vanuit je profiel.',
-            }),
-            url: '/',
-            tag: `verification-${request.clubId}`,
-          },
-    ),
-  );
-  res.json({ status: approve ? 'approved' : 'rejected', verifiedUntil: approve ? until : null });
+  res.json(await decideVerification(request, approve, admin.id));
 });
 
 // GET /api/admin/moderators — modérateurs en poste, avec leurs dernières actions (30 derniers jours).
@@ -349,16 +444,10 @@ adminRouter.post('/moderators/:userId/:clubId/revoke', async (req, res) => {
     res.status(404).json({ error: 'Modérateur introuvable.' });
     return;
   }
-  const updated = await db
-    .update(clubMember)
-    .set({ role: 'fan', verifiedUntil: null, verificationMethod: null })
-    .where(and(eq(clubMember.userId, userId), eq(clubMember.clubId, clubId), eq(clubMember.role, 'moderator')))
-    .returning({ userId: clubMember.userId });
-  if (updated.length === 0) {
+  if (!(await revokeModerator(userId, clubId, admin.id))) {
     res.status(404).json({ error: 'Modérateur introuvable.' });
     return;
   }
-  await logModeration({ clubId, actorId: admin.id, action: 'moderator_revoked', targetType: 'user', targetId: userId });
   res.status(204).end();
 });
 

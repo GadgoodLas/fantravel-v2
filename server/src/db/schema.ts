@@ -209,6 +209,40 @@ export const verificationRequest = pgTable('verification_request', {
   createdAt: createdAt(),
 });
 
+// Un modérateur vérifié du club confirme une demande ; à 3 confirmations, la demande est validée.
+export const verificationVote = pgTable(
+  'verification_vote',
+  {
+    requestId: uuid('request_id')
+      .notNull()
+      .references(() => verificationRequest.id, { onDelete: 'cascade' }),
+    moderatorId: text('moderator_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.requestId, t.moderatorId] })],
+);
+
+// Un modérateur du club en signale un autre ; à 3 signalements (60 jours), le rôle est retiré.
+export const moderatorFlag = pgTable(
+  'moderator_flag',
+  {
+    clubId: uuid('club_id')
+      .notNull()
+      .references(() => club.id),
+    targetId: text('target_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    reporterId: text('reporter_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    reason: text('reason'),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.clubId, t.targetId, t.reporterId] })],
+);
+
 // ---------- Jour de match ----------
 
 export const attendance = pgTable(

@@ -3,7 +3,7 @@
 // - ReportsPanel : file des signalements du club, pour les modérateurs ;
 // - AdminPanel : demandes de vérification à valider, pour l'administrateur de FanTravel.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, type AdminStats, type FeedbackItem, type ModeratorSummary, type PendingVerification, type ReportItem, type VerificationState } from '../api';
+import { api, type AdminStats, type FeedbackItem, type ModeratorSummary, type PeerModerator, type PeerRequest, type PendingVerification, type ReportItem, type VerificationState } from '../api';
 import { useI18n, dateLocale, type Locale } from '../i18n';
 import { describeError } from '../lib/errors';
 import { prepareImage } from '../lib/image';
@@ -57,6 +57,7 @@ export function VerificationCard({ clubId, onOpenReports }: { clubId: string; on
         <a href="/charte-moderateurs.html" target="_blank" rel="noreferrer" className="text-center text-sm text-sky underline">
           {t('verify.charter.read')}
         </a>
+        {!state.admin && <ClubPeers clubId={clubId} />}
       </div>
     );
   }
@@ -567,6 +568,119 @@ function StatsPanel() {
             </li>
           ))}
         </ol>
+      </section>
+    </div>
+  );
+}
+
+// ---------- Entre modérateurs du club : 3 confirmations valident un nouveau modérateur, 3 signalements retirent le rôle ----------
+
+function ClubPeers({ clubId }: { clubId: string }) {
+  const { t, relativeTime } = useI18n();
+  const [requests, setRequests] = useState<PeerRequest[] | null>(null);
+  const [mods, setMods] = useState<PeerModerator[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.peerRequests(clubId).then(setRequests).catch((err) => setError(describeError(err, t)));
+    api.peerModerators(clubId).then(setMods).catch((err) => setError(describeError(err, t)));
+  }, [clubId, t]);
+
+  async function confirm(item: PeerRequest) {
+    try {
+      const res = await api.confirmPeerRequest(clubId, item.id);
+      setRequests((list) =>
+        res.status === 'approved'
+          ? (list?.filter((x) => x.id !== item.id) ?? null)
+          : (list?.map((x) => (x.id === item.id ? { ...x, votes: res.votes, votedByMe: true } : x)) ?? null),
+      );
+      if (res.status === 'approved') window.alert(t('peers.approved', { name: item.user.name }));
+    } catch (err) {
+      setError(describeError(err, t));
+    }
+  }
+
+  async function flag(m: PeerModerator) {
+    const reason = window.prompt(t('peers.flagPrompt', { name: m.name }));
+    if (reason === null) return;
+    try {
+      const res = await api.flagModerator(clubId, m.id, reason);
+      setMods((list) => (res.revoked ? (list?.filter((x) => x.id !== m.id) ?? null) : (list?.map((x) => (x.id === m.id ? { ...x, flaggedByMe: true } : x)) ?? null)));
+      if (res.revoked) window.alert(t('peers.revoked', { name: m.name }));
+    } catch (err) {
+      setError(describeError(err, t));
+    }
+  }
+
+  async function unflag(m: PeerModerator) {
+    try {
+      await api.unflagModerator(clubId, m.id);
+      setMods((list) => list?.map((x) => (x.id === m.id ? { ...x, flaggedByMe: false } : x)) ?? null);
+    } catch (err) {
+      setError(describeError(err, t));
+    }
+  }
+
+  return (
+    <div className="mt-2 flex flex-col gap-4 border-t border-line pt-4">
+      {error && <p className="text-sm text-danger">{error}</p>}
+
+      <section className="flex flex-col gap-3">
+        <h4 className="font-semibold">{t('peers.requests.title')}</h4>
+        <p className="text-xs text-muted">{t('peers.requests.explain')}</p>
+        {requests?.length === 0 && <p className="text-sm text-muted">{t('peers.requests.empty')}</p>}
+        {requests?.map((item) => (
+          <article key={item.id} className="flex flex-col gap-3 rounded-2xl bg-night-3 p-3">
+            <header className="flex items-center gap-2">
+              <Avatar name={item.user.name} image={item.user.image} size={32} />
+              <p className="min-w-0 flex-1 truncate text-sm font-semibold">{item.user.name || '—'}</p>
+              <span className="text-xs text-muted">{relativeTime(item.createdAt)}</span>
+            </header>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+              <dt className="text-muted">{t('admin.declaredName')}</dt>
+              <dd className="font-semibold">{item.declaredName ?? '—'}</dd>
+              <dt className="text-muted">{t('admin.expectedCode')}</dt>
+              <dd className="font-mono font-bold tracking-widest">{item.challengeCode ?? '—'}</dd>
+            </dl>
+            <p className="text-xs text-muted">{t('admin.checklist')}</p>
+            {item.proofUrl ? (
+              <a href={item.proofUrl} target="_blank" rel="noreferrer">
+                <img src={item.proofUrl} alt={t('admin.proofAlt')} className="max-h-72 w-full rounded-xl bg-night object-contain" />
+              </a>
+            ) : (
+              <p className="text-sm text-danger">{t('admin.noProof')}</p>
+            )}
+            <button
+              type="button"
+              disabled={item.votedByMe}
+              onClick={() => confirm(item)}
+              className="h-11 rounded-full bg-brand text-sm font-semibold disabled:bg-night disabled:text-sky"
+            >
+              {item.votedByMe ? t('peers.confirmed', { n: item.votes, needed: item.needed }) : t('peers.confirm', { n: item.votes, needed: item.needed })}
+            </button>
+          </article>
+        ))}
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <h4 className="font-semibold">{t('peers.mods.title')}</h4>
+        <p className="text-xs text-muted">{t('peers.mods.explain')}</p>
+        {mods?.length === 0 && <p className="text-sm text-muted">{t('peers.mods.empty')}</p>}
+        {mods?.map((m) => (
+          <div key={m.id} className="flex items-center gap-2">
+            <Avatar name={m.name} image={m.image} size={28} />
+            <span className="min-w-0 flex-1 truncate text-sm">{m.name}</span>
+            {m.flaggedByMe ? (
+              <button type="button" onClick={() => unflag(m)} className="h-9 rounded-full border border-line px-3 text-xs text-muted">
+                {t('peers.flagged')}
+              </button>
+            ) : (
+              <button type="button" onClick={() => flag(m)} className="h-9 rounded-full border border-line px-3 text-xs">
+                {t('peers.flag')}
+              </button>
+            )}
+          </div>
+        ))}
       </section>
     </div>
   );

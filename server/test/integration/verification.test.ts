@@ -36,7 +36,7 @@ async function sendProof(userId: string, clubId: string, bytes: Buffer = JPEG, o
   const code = opts.code ?? (await asUser(userId).get(`/api/clubs/${clubId}/verification`)).body.challengeCode ?? 'FT-XXXX';
   const name = opts.name ?? 'Jean Supporter';
   return asUser(userId)
-    .post(`/api/clubs/${clubId}/verification?name=${encodeURIComponent(name)}&code=${encodeURIComponent(code)}&charter=${opts.charter ?? '1'}`)
+    .post(`/api/clubs/${clubId}/verification?name=${encodeURIComponent(name)}&code=${encodeURIComponent(code)}&charter=${opts.charter ?? '2'}`)
     .set('Content-Type', 'image/jpeg')
     .send(bytes);
 }
@@ -59,7 +59,7 @@ describe('vérification des modérateurs (intégration)', () => {
     expect((await sendProof(homeFan, home, JPEG, { code: 'FT-AAAA' })).status).toBe(400);
     expect((await sendProof(homeFan, home, JPEG, { name: ' ' })).status).toBe(400);
     // Charte non acceptée (ou ancienne version) : refusé.
-    expect((await sendProof(homeFan, home, JPEG, { charter: '0' })).status).toBe(400);
+    expect((await sendProof(homeFan, home, JPEG, { charter: '1' })).status).toBe(400);
   });
 
   it('un fichier qui n’est pas une image est refusé', async () => {
@@ -91,7 +91,7 @@ describe('vérification des modérateurs (intégration)', () => {
     const [r] = await db.select().from(verificationRequest);
     expect(r.proofUrl).toBeNull();
     expect(r.declaredName).toBeNull();
-    expect(r.charterVersion).toBe(1);
+    expect(r.charterVersion).toBe(2);
     expect(r.charterAcceptedAt).not.toBeNull();
     expect(storage.removeObjects).toHaveBeenCalledTimes(1);
     expect((await asUser(homeFan).get(`/api/clubs/${home}/verification`)).body.status).toBe('approved');
@@ -138,5 +138,65 @@ describe('vérification des modérateurs (intégration)', () => {
     expect(log).toHaveLength(1);
     // Un ancien modérateur ne peut plus modérer.
     expect((await asUser(moderator).get(`/api/clubs/${home}/reports`)).status).toBe(403);
+  });
+});
+
+describe('entre modérateurs du club (intégration)', () => {
+  async function clubWithModerators(n: number) {
+    const { home, homeFan } = await rivalry();
+    const mods: string[] = [];
+    for (let i = 0; i < n; i++) {
+      const m = await createUser(`Modérateur ${i + 1}`);
+      await join(m, home, 'moderator');
+      mods.push(m);
+    }
+    return { home, homeFan, mods };
+  }
+
+  it('3 modérateurs du club valident une demande ; un supporter ne voit rien', async () => {
+    const { home, homeFan, mods } = await clubWithModerators(3);
+    expect((await sendProof(homeFan, home)).status).toBe(201);
+    const base = `/api/clubs/${home}/verification/peers/requests`;
+
+    expect((await asUser(homeFan).get(base)).status).toBe(403);
+    const list = await asUser(mods[0]).get(base);
+    expect(list.body).toHaveLength(1);
+    expect(list.body[0]).toMatchObject({ votes: 0, votedByMe: false, needed: 3, declaredName: 'Jean Supporter' });
+    expect(list.body[0].proofUrl).toContain('https://signed.example/');
+    const id = list.body[0].id;
+
+    expect((await asUser(mods[0]).post(`${base}/${id}/confirm`)).body).toEqual({ status: 'pending', votes: 1 });
+    // Confirmer deux fois ne compte qu'une fois.
+    expect((await asUser(mods[0]).post(`${base}/${id}/confirm`)).body).toEqual({ status: 'pending', votes: 1 });
+    expect((await asUser(mods[1]).post(`${base}/${id}/confirm`)).body.votes).toBe(2);
+    expect((await asUser(mods[2]).post(`${base}/${id}/confirm`)).body).toEqual({ status: 'approved', votes: 3 });
+    await flushBackground();
+
+    const state = await asUser(homeFan).get(`/api/clubs/${home}/verification`);
+    expect(state.body.status).toBe('approved');
+    expect(storage.removeObjects).toHaveBeenCalled();
+    const log = await db.select().from(moderationLog).where(eq(moderationLog.targetId, homeFan));
+    expect(log[0]).toMatchObject({ action: 'moderator_approved', details: 'Validé par 3 modérateurs du club' });
+  });
+
+  it('3 signalements de modérateurs du club retirent le rôle ; on ne peut pas se signaler soi-même', async () => {
+    const { home, mods } = await clubWithModerators(4);
+    const [target, a, b, c] = mods;
+    const flag = (from: string) => asUser(from).post(`/api/clubs/${home}/verification/peers/moderators/${target}/flag`).send({ reason: 'Abus' });
+
+    expect((await asUser(target).post(`/api/clubs/${home}/verification/peers/moderators/${target}/flag`).send({})).status).toBe(400);
+    expect((await flag(a)).body).toEqual({ revoked: false });
+    expect((await flag(b)).body).toEqual({ revoked: false });
+    // Un signalement retiré ne compte plus.
+    await asUser(b).delete(`/api/clubs/${home}/verification/peers/moderators/${target}/flag`);
+    expect((await flag(c)).body).toEqual({ revoked: false });
+    const list = await asUser(a).get(`/api/clubs/${home}/verification/peers/moderators`);
+    expect(list.body.find((m: { id: string }) => m.id === target)).toMatchObject({ flaggedByMe: true });
+
+    expect((await flag(b)).body).toEqual({ revoked: true });
+    const [member] = await db.select().from(clubMember).where(eq(clubMember.userId, target));
+    expect(member).toMatchObject({ role: 'fan', verifiedUntil: null });
+    // L'ancien modérateur n'a plus accès aux outils entre modérateurs.
+    expect((await asUser(target).get(`/api/clubs/${home}/verification/peers/moderators`)).status).toBe(403);
   });
 });

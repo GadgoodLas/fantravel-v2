@@ -182,6 +182,26 @@ export interface PendingVerification {
   club: { id: string; name: string; logoUrl: string | null };
 }
 
+export interface PeerRequest {
+  id: string;
+  createdAt: string;
+  proofUrl: string | null;
+  declaredName: string | null;
+  challengeCode: string | null;
+  user: { id: string; name: string; image: string | null };
+  votes: number;
+  votedByMe: boolean;
+  needed: number;
+}
+
+export interface PeerModerator {
+  id: string;
+  name: string;
+  image: string | null;
+  verifiedUntil: string;
+  flaggedByMe: boolean;
+}
+
 export type ModerationAction =
   | 'meetup_created'
   | 'stadium_updated'
@@ -375,6 +395,14 @@ export const api = {
   markFeedback: (id: string, handled: boolean) => requestEmpty('POST', `/api/admin/feedback/${id}/handled`, { handled }),
   revokeModerator: (userId: string, clubId: string) =>
     requestEmpty('POST', `/api/admin/moderators/${encodeURIComponent(userId)}/${clubId}/revoke`),
+  peerRequests: (clubId: string) => request<PeerRequest[]>('GET', `/api/clubs/${clubId}/verification/peers/requests`),
+  confirmPeerRequest: (clubId: string, id: string) =>
+    request<{ status: 'pending' | 'approved'; votes: number }>('POST', `/api/clubs/${clubId}/verification/peers/requests/${id}/confirm`),
+  peerModerators: (clubId: string) => request<PeerModerator[]>('GET', `/api/clubs/${clubId}/verification/peers/moderators`),
+  flagModerator: (clubId: string, userId: string, reason: string) =>
+    request<{ revoked: boolean }>('POST', `/api/clubs/${clubId}/verification/peers/moderators/${encodeURIComponent(userId)}/flag`, { reason }),
+  unflagModerator: (clubId: string, userId: string) =>
+    requestEmpty('DELETE', `/api/clubs/${clubId}/verification/peers/moderators/${encodeURIComponent(userId)}/flag`),
   pendingVerifications: () => request<PendingVerification[]>('GET', '/api/admin/verifications'),
   decideVerification: (id: string, approve: boolean) =>
     request<{ status: 'approved' | 'rejected' }>('POST', `/api/admin/verifications/${id}`, { approve }),

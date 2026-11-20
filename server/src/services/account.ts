@@ -8,6 +8,8 @@ import {
   feedback,
   match,
   matchAlert,
+  moderatorFlag,
+  verificationVote,
   meetup,
   meetupVote,
   moderationLog,
@@ -43,7 +45,7 @@ export async function exportAccount(userId: string) {
     .from(user)
     .where(eq(user.id, userId));
 
-  const [clubs, posts, comments, reactions, messages, attendances, meetupVotes, meetupsCreated, alertsPosted, reports, verifications, devices, moderation, feedbacks] = await Promise.all([
+  const [clubs, posts, comments, reactions, messages, attendances, meetupVotes, meetupsCreated, alertsPosted, moderatorConfirmations, moderatorFlagsGiven, reports, verifications, devices, moderation, feedbacks] = await Promise.all([
     db
       .select({ club: club.name, role: clubMember.role, joinedAt: clubMember.joinedAt, verifiedUntil: clubMember.verifiedUntil, mutedUntil: clubMember.mutedUntil })
       .from(clubMember)
@@ -67,6 +69,11 @@ export async function exportAccount(userId: string) {
     db.select({ meetupId: meetupVote.meetupId }).from(meetupVote).where(eq(meetupVote.userId, userId)),
     db.select({ id: meetup.id, placeName: meetup.placeName, meetAt: meetup.meetAt }).from(meetup).where(eq(meetup.createdBy, userId)),
     db.select({ body: matchAlert.body, createdAt: matchAlert.createdAt }).from(matchAlert).where(eq(matchAlert.createdBy, userId)),
+    db.select({ requestId: verificationVote.requestId, createdAt: verificationVote.createdAt }).from(verificationVote).where(eq(verificationVote.moderatorId, userId)),
+    db
+      .select({ clubId: moderatorFlag.clubId, reason: moderatorFlag.reason, createdAt: moderatorFlag.createdAt })
+      .from(moderatorFlag)
+      .where(eq(moderatorFlag.reporterId, userId)),
     db
       .select({ type: report.targetType, targetId: report.targetId, reason: report.reason, createdAt: report.createdAt })
       .from(report)
@@ -95,6 +102,8 @@ export async function exportAccount(userId: string) {
     meetupVotes,
     meetupsCreated,
     alertsPosted,
+    moderatorConfirmations,
+    moderatorFlagsGiven,
     reports,
     moderatorVerifications: verifications,
     notificationDevices: devices.length,
