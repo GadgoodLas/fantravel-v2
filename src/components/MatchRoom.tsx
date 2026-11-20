@@ -10,6 +10,7 @@ import { Avatar } from './Avatar';
 import { MatchCard } from './MatchCard';
 import { ReportButton } from './ReportButton';
 import { StoryShare } from './StoryShare';
+import { MatchDay } from './MatchDay';
 
 const MESSAGE_MAX = 300;
 
@@ -53,6 +54,7 @@ export function MatchRoom({ clubId, clubName, next, refreshKey, onRequestLogin }
   return (
     <div className="flex flex-col gap-5">
       <MatchCard match={next} />
+      <MatchDay match={next} meetups={room?.meetups ?? []} />
       {room && matchId && (room.alerts.length > 0 || room.viewer.isModerator) && (
         <Alerts
           alerts={room.alerts}
