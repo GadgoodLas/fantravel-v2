@@ -9,6 +9,7 @@ import { keepOffline, offlineSavedAt, offlineSupported } from '../lib/offline';
 import { Avatar } from './Avatar';
 import { MatchCard } from './MatchCard';
 import { ReportButton } from './ReportButton';
+import { StoryShare } from './StoryShare';
 
 const MESSAGE_MAX = 300;
 
@@ -67,7 +68,7 @@ export function MatchRoom({ clubId, clubName, next, refreshKey, onRequestLogin }
       )}
 
       {room && room.viewer.isMember && matchId && (
-        <MemberRoom key={`${matchId}:${clubId}`} room={room} matchId={matchId} clubId={clubId} setRoom={setRoom} />
+        <MemberRoom key={`${matchId}:${clubId}`} room={room} matchId={matchId} clubId={clubId} setRoom={setRoom} match={next} clubName={clubName} />
       )}
     </div>
   );
@@ -82,7 +83,7 @@ interface MemberRoomProps {
   setRoom: (update: (room: Room | null) => Room | null) => void;
 }
 
-function MemberRoom({ room, matchId, clubId, setRoom }: MemberRoomProps) {
+function MemberRoom({ room, matchId, clubId, setRoom, match, clubName }: MemberRoomProps & { match: NextMatch; clubName: string }) {
   const [connected, setConnected] = useState(true);
 
   // Tu y vas et le match est dans moins de 36 h : on garde tout pour le hors-ligne
@@ -137,6 +138,7 @@ function MemberRoom({ room, matchId, clubId, setRoom }: MemberRoomProps) {
   return (
     <>
       <AttendanceButtons room={room} matchId={matchId} clubId={clubId} setRoom={setRoom} />
+      {room.viewer.attendance !== null && <StoryShare match={match} clubId={clubId} clubName={clubName} />}
       <Meetups room={room} matchId={matchId} clubId={clubId} setRoom={setRoom} />
       <Attendees attendees={room.attendees} />
       <Chat messages={room.messages} viewerId={room.viewer.userId} isModerator={room.viewer.isModerator} matchId={matchId} clubId={clubId} connected={connected} setRoom={setRoom} />

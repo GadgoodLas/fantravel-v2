@@ -6,6 +6,7 @@ import { describeError } from '../lib/errors';
 import { keepOffline, offlineSavedAt, offlineSupported } from '../lib/offline';
 import { MatchCard } from './MatchCard';
 import { ShareButton } from './ShareButton';
+import { TripChecklist } from './TripChecklist';
 import { matchShareUrl } from '../lib/deepLink';
 
 interface Props {
@@ -44,6 +45,14 @@ export function TripTab({ clubId, next }: Props) {
         title={title}
         text={t('share.tripText', { match: `${next.home.name} – ${next.away.name}` })}
         label={t('share.trip')}
+      />
+
+      <TripChecklist
+        key={next.id}
+        matchId={next.id}
+        kickoffAt={next.kickoffAt}
+        away={!isHome}
+        hasBannedItems={Boolean(stadium?.bannedItems)}
       />
 
       {sheet === null && <div className="h-40 animate-pulse rounded-2xl bg-night-2" aria-hidden="true" />}

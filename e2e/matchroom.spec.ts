@@ -39,3 +39,26 @@ test('« J’y vais » reste coché après un changement d’onglet et un rechar
   await openTab(fan, 'Match');
   await expect(fan.getByRole('button', { name: 'Tu y vas ✓' })).toBeVisible();
 });
+
+test('après « J’y vais », l’image story se télécharge ; la checklist reste cochée', async ({ browser, request }) => {
+  const seed = await reset(request);
+  const fan = await supporter(browser, seed, 'story@e2e.test');
+  await openTab(fan, 'Match');
+  await expect(fan.getByRole('button', { name: /Partager en story/ })).toHaveCount(0);
+  await fan.getByRole('button', { name: 'J\'y vais' }).click();
+
+  // Sur ordinateur, pas de partage de fichiers : l'image est téléchargée.
+  const download = fan.waitForEvent('download');
+  await fan.getByRole('button', { name: /Partager en story/ }).click();
+  expect((await download).suggestedFilename()).toBe('fantravel-ik-ga.png');
+  await expect(fan.getByText('Image enregistrée')).toBeVisible();
+
+  await openTab(fan, 'Déplacement');
+  await expect(fan.getByRole('heading', { name: /Mon déplacement/ })).toBeVisible();
+  await expect(fan.getByText(/Coup d’envoi dans/)).toBeVisible();
+  const ticket = fan.getByRole('checkbox', { name: 'Billet sur mon téléphone ou imprimé' });
+  await ticket.check();
+  await fan.reload();
+  await openTab(fan, 'Déplacement');
+  await expect(fan.getByRole('checkbox', { name: 'Billet sur mon téléphone ou imprimé' })).toBeChecked();
+});
