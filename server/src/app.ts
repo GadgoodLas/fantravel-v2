@@ -1,3 +1,4 @@
+import { securityHeaders } from './middleware/securityHeaders';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
@@ -25,6 +26,7 @@ export function createApp() {
   // En ligne, l'app est derrière le proxy HTTPS de l'hébergeur : nécessaire pour les cookies sécurisés.
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
+  app.use(securityHeaders());
 
   // Adresse officielle (CANONICAL_URL, ex. https://fantravel.app) : toute autre adresse du même
   // serveur (fantravel.onrender.com) y redirige, pour une seule adresse, une seule session.

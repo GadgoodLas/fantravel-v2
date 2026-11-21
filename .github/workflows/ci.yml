@@ -40,6 +40,10 @@ jobs:
 
       - run: npm ci
 
+      # Bloque une faille connue grave ou critique dans les paquets utilisés en ligne (hors outils de dev).
+      - name: Audit de sécurité des dépendances
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Vérification des types
         run: npm run typecheck
 
