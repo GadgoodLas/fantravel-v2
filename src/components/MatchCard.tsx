@@ -59,7 +59,7 @@ export function MatchCard({ match }: { match: NextMatch }) {
           <span
             className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${isLive ? 'bg-danger/20 text-danger' : 'bg-night-3 text-muted'}`}
           >
-            {isLive && <span className="mr-1 inline-block size-1.5 animate-pulse rounded-full bg-danger align-middle" aria-hidden="true" />}
+            {isLive && <span className="me-1 inline-block size-1.5 animate-pulse rounded-full bg-danger align-middle" aria-hidden="true" />}
             {t(status.key)}
           </span>
         )}

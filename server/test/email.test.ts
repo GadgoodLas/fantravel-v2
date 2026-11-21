@@ -11,6 +11,7 @@ describe('email de connexion', () => {
     expect(linkLocale(link('nl'))).toBe('nl');
     expect(linkLocale(link('en'))).toBe('en');
     expect(linkLocale(link('bg'))).toBe('bg');
+    expect(linkLocale(link('ar'))).toBe('ar');
     expect(linkLocale(link())).toBe('fr');
     expect(linkLocale(link('xx'))).toBe('fr');
     expect(linkLocale('pas une adresse')).toBe('fr');
@@ -28,7 +29,13 @@ describe('email de connexion', () => {
     expect(magicLinkEmail(link('bg')).subject).toBe('Твоят линк за вход във FanTravel');
   });
 
+  it('écrit l’email en arabe, de droite à gauche', () => {
+    const email = magicLinkEmail(link('ar'));
+    expect(email.subject).toBe('رابط الدخول إلى FanTravel');
+    expect(email.html).toContain('dir="rtl"');
+  });
+
   it('notifications : le texte de chaque langue', () => {
-    expect(tr('nl', { fr: 'Salon', en: 'Room', nl: 'Wedstrijdroom', bg: 'Чат' })).toBe('Wedstrijdroom');
+    expect(tr('nl', { fr: 'Salon', en: 'Room', nl: 'Wedstrijdroom', bg: 'Чат', ar: 'دردشة' })).toBe('Wedstrijdroom');
   });
 });

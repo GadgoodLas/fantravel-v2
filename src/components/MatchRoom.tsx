@@ -418,7 +418,7 @@ function Meetups({ room, matchId, clubId, setRoom }: MemberRoomProps) {
               )}`}
               target="_blank"
               rel="noreferrer"
-              className="ml-auto text-sm text-sky"
+              className="ms-auto text-sm text-sky"
             >
               {t('meetup.directions')}
             </a>
@@ -514,7 +514,7 @@ function Attendees({ attendees }: { attendees: Attendee[] }) {
               <span className="relative">
                 <Avatar name={a.user.name} image={a.user.image} size={44} />
                 {a.status === 'at_stadium' && (
-                  <span className="absolute -right-1 -bottom-1 text-base" title={t('attendees.atStadium')} aria-label={t('attendees.atStadium')}>
+                  <span className="absolute -end-1 -bottom-1 text-base" title={t('attendees.atStadium')} aria-label={t('attendees.atStadium')}>
                     🏟️
                   </span>
                 )}
@@ -668,11 +668,11 @@ function Chat({ messages, viewerId, isModerator, matchId, clubId, connected, set
                   {hour(m.createdAt)}
                 </time>
                 {m.author.id === viewerId || isModerator ? (
-                  <button type="button" onClick={() => remove(m.id)} className="ml-auto text-xs text-muted active:text-danger">
+                  <button type="button" onClick={() => remove(m.id)} className="ms-auto text-xs text-muted active:text-danger">
                     {t('feed.delete')}
                   </button>
                 ) : (
-                  <ReportButton type="message" id={m.id} className="ml-auto" />
+                  <ReportButton type="message" id={m.id} className="ms-auto" />
                 )}
               </div>
               <p className="text-sm break-words whitespace-pre-wrap">{m.body}</p>

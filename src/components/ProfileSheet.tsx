@@ -203,7 +203,7 @@ export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub, onAdmi
                   onClick={togglePush}
                   className={`relative h-8 w-14 shrink-0 rounded-full transition-colors disabled:opacity-60 ${push === 'on' ? 'bg-brand' : 'bg-line'}`}
                 >
-                  <span className={`absolute top-1 size-6 rounded-full bg-white transition-all ${push === 'on' ? 'left-7' : 'left-1'}`} />
+                  <span className={`absolute top-1 size-6 rounded-full bg-white transition-all ${push === 'on' ? 'start-7' : 'start-1'}`} />
                 </button>
               )}
             </div>

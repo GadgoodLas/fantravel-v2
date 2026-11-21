@@ -41,6 +41,7 @@ describe('mes données (intégration)', () => {
   it('suppression : il faut confirmer', async () => {
     const { homeFan } = await withContent();
     expect((await asUser(homeFan).delete('/api/me').send({})).status).toBe(400);
+    expect((await asUser(homeFan).delete('/api/me').send({ confirm: 'supprimer moi' })).status).toBe(400);
     expect(await db.select().from(user).where(eq(user.id, homeFan))).toHaveLength(1);
   });
 
@@ -68,7 +69,8 @@ describe('mes données (intégration)', () => {
     await db.insert(meetup).values({ matchId, clubId: home, createdBy: moderator, placeName: 'Bar', meetAt: new Date(Date.now() + 86_400_000) });
     await db.insert(report).values({ clubId: home, targetType: 'post', targetId: postId, reporterId: homeFan, resolvedAt: new Date(), resolvedBy: moderator, resolution: 'dismissed' });
 
-    expect((await asUser(moderator).delete('/api/me').send({ confirm: 'DELETE' })).status).toBe(204);
+    // Le mot de confirmation d'une autre langue de l'app (ici le néerlandais) est accepté.
+    expect((await asUser(moderator).delete('/api/me').send({ confirm: 'VERWIJDEREN' })).status).toBe(204);
     expect(await db.select().from(meetup)).toHaveLength(0);
     const [r] = await db.select().from(report);
     expect(r.resolvedBy).toBeNull();

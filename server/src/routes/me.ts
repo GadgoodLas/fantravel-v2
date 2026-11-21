@@ -11,7 +11,7 @@ export const meRouter = Router();
 
 meRouter.use(requireAuth);
 
-const LOCALES = ['fr', 'en', 'nl', 'bg'] as const;
+const LOCALES = ['fr', 'en', 'nl', 'bg', 'ar'] as const;
 type Locale = (typeof LOCALES)[number];
 
 async function loadProfile(userId: string) {
@@ -146,7 +146,8 @@ meRouter.get('/export', async (_req, res) => {
 meRouter.delete('/', async (req, res) => {
   const { user } = currentSession(res);
   const confirm = (req.body ?? {}).confirm as unknown;
-  if (confirm !== 'SUPPRIMER' && confirm !== 'DELETE') {
+  // Le mot de confirmation de chaque langue de l'app.
+  if (typeof confirm !== 'string' || !['SUPPRIMER', 'DELETE', 'VERWIJDEREN', 'ИЗТРИЙ', 'حذف'].includes(confirm)) {
     res.status(400).json({ error: 'Confirmation manquante.' });
     return;
   }

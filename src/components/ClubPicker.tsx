@@ -53,7 +53,7 @@ export function ClubPicker({ onPick }: { onPick: (club: ClubSummary) => void }) 
             <button
               type="button"
               onClick={() => onPick(club)}
-              className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left text-base active:bg-night-3"
+              className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-start text-base active:bg-night-3"
             >
               <ClubLogo name={club.name} url={club.logoUrl} size={36} />
               <span className="font-medium">{club.name}</span>

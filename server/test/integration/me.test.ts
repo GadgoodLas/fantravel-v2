@@ -34,6 +34,7 @@ describe('profil et club (intégration)', () => {
     expect((await asUser(fan).patch('/api/me').send({ locale: 'en' })).body.locale).toBe('en');
     expect((await asUser(fan).patch('/api/me').send({ locale: 'nl' })).body.locale).toBe('nl');
     expect((await asUser(fan).patch('/api/me').send({ locale: 'bg' })).body.locale).toBe('bg');
+    expect((await asUser(fan).patch('/api/me').send({ locale: 'ar' })).body.locale).toBe('ar');
     expect((await asUser(fan).patch('/api/me').send({ locale: 'de' })).status).toBe(400);
   });
 });

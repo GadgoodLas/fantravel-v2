@@ -67,6 +67,8 @@ export async function storyImage(match: NextMatch, texts: StoryTexts): Promise<B
   canvas.height = H;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('canvas');
+  // Arabe : le texte se lit de droite à gauche.
+  ctx.direction = document.documentElement.dir === 'rtl' ? 'rtl' : 'ltr';
 
   const bg = ctx.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0, '#0b1220');

@@ -17,10 +17,10 @@ export function pushPublicKey(): string | null {
   return vapid()?.publicKey ?? null;
 }
 
-export type Locale = 'fr' | 'en' | 'nl' | 'bg';
+export type Locale = 'fr' | 'en' | 'nl' | 'bg' | 'ar';
 
 export function toLocale(value: string | null | undefined): Locale {
-  return value === 'en' || value === 'nl' || value === 'bg' ? value : 'fr';
+  return value === 'en' || value === 'nl' || value === 'bg' || value === 'ar' ? value : 'fr';
 }
 
 // Le texte dans la langue du destinataire.
@@ -29,7 +29,7 @@ export function tr(locale: Locale, texts: Record<Locale, string>): string {
 }
 
 export function dateLocale(locale: Locale): string {
-  return { fr: 'fr-FR', en: 'en-GB', nl: 'nl-NL', bg: 'bg-BG' }[locale];
+  return { fr: 'fr-FR', en: 'en-GB', nl: 'nl-NL', bg: 'bg-BG', ar: 'ar-TN-u-nu-latn' }[locale];
 }
 
 export interface Notification {

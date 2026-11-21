@@ -35,7 +35,7 @@ export function applyDeepLink(): void {
 
   // Retour d'un lien de connexion (?lang=…) : même langue que l'appareil qui l'a demandé.
   const lang = url.searchParams.get('lang');
-  if (lang === 'fr' || lang === 'en' || lang === 'nl' || lang === 'bg') write('ft.locale', lang);
+  if (lang === 'fr' || lang === 'en' || lang === 'nl' || lang === 'bg' || lang === 'ar') write('ft.locale', lang);
 
   const matchLink = url.pathname.match(/^\/m\/([^/]+)\/?$/);
   const clubLink = url.pathname.match(/^\/c\/([^/]+)\/?$/);

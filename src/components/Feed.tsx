@@ -79,7 +79,7 @@ export function Feed({ clubId, clubName, signedIn, refreshKey, onRequestLogin }:
         <button
           type="button"
           onClick={onRequestLogin}
-          className="rounded-2xl border border-line p-4 text-left text-sm text-muted active:bg-night-2"
+          className="rounded-2xl border border-line p-4 text-start text-sm text-muted active:bg-night-2"
         >
           {t('feed.signinToPost')}
         </button>
@@ -127,7 +127,7 @@ export function Feed({ clubId, clubName, signedIn, refreshKey, onRequestLogin }:
         <button
           type="button"
           onClick={onNewPost}
-          className="fixed right-[max(16px,calc(50vw-224px+16px))] bottom-[calc(env(safe-area-inset-bottom)+80px)] z-10 flex h-14 items-center gap-2 rounded-full bg-brand px-5 text-base font-semibold shadow-lg shadow-black/40 active:bg-brand-strong"
+          className="fixed end-[max(16px,calc(50vw-224px+16px))] bottom-[calc(env(safe-area-inset-bottom)+80px)] z-10 flex h-14 items-center gap-2 rounded-full bg-brand px-5 text-base font-semibold shadow-lg shadow-black/40 active:bg-brand-strong"
         >
           <span aria-hidden="true" className="text-xl leading-none">
             +
@@ -328,11 +328,11 @@ function Comments({ postId, canInteract, signedIn, onRequestLogin, onCountChange
                 {relativeTime(c.createdAt)}
               </time>
               {c.canDelete ? (
-                <button type="button" onClick={() => remove(c.id)} className="ml-auto text-xs text-muted active:text-danger">
+                <button type="button" onClick={() => remove(c.id)} className="ms-auto text-xs text-muted active:text-danger">
                   {t('feed.delete')}
                 </button>
               ) : (
-                canInteract && <ReportButton type="comment" id={c.id} className="ml-auto" />
+                canInteract && <ReportButton type="comment" id={c.id} className="ms-auto" />
               )}
             </div>
             <p className="mt-0.5 text-sm break-words whitespace-pre-wrap">{c.body}</p>
@@ -341,7 +341,7 @@ function Comments({ postId, canInteract, signedIn, onRequestLogin, onCountChange
       ))}
 
       {!signedIn ? (
-        <button type="button" onClick={onRequestLogin} className="text-left text-sm text-sky">
+        <button type="button" onClick={onRequestLogin} className="text-start text-sm text-sky">
           {t('feed.signinToPost')}
         </button>
       ) : (
@@ -504,7 +504,7 @@ function Composer({ clubId, clubName, onClose, onPosted }: ComposerProps) {
               type="button"
               onClick={removePhoto}
               aria-label={t('feed.photo.remove')}
-              className="absolute top-2 right-2 grid size-9 place-items-center rounded-full bg-black/70 text-white"
+              className="absolute top-2 end-2 grid size-9 place-items-center rounded-full bg-black/70 text-white"
             >
               ✕
             </button>

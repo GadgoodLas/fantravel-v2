@@ -43,7 +43,7 @@ export async function sendEmail({ to, subject, html, text }: EmailInput): Promis
   }
 }
 
-type EmailLocale = 'fr' | 'en' | 'nl' | 'bg';
+type EmailLocale = 'fr' | 'en' | 'nl' | 'bg' | 'ar';
 
 const MAGIC_LINK_TEXTS: Record<EmailLocale, { subject: string; title: string; intro: string; button: string; ignore: string; plain: string }> = {
   fr: {
@@ -78,6 +78,14 @@ const MAGIC_LINK_TEXTS: Record<EmailLocale, { subject: string; title: string; in
     ignore: 'Ако не си искал този линк, игнорирай имейла: без него никой не може да влезе.',
     plain: 'Отвори този линк, за да влезеш във FanTravel (валиден 10 минути):',
   },
+  ar: {
+    subject: 'رابط الدخول إلى FanTravel',
+    title: 'الدخول إلى FanTravel',
+    intro: 'اضغط على الزر أدناه لتسجيل الدخول. الرابط صالح لمدة 10 دقائق ويعمل مرة واحدة فقط.',
+    button: 'تسجيل الدخول',
+    ignore: 'إذا لم تطلب هذا الرابط، تجاهل هذه الرسالة: لا يمكن لأحد الدخول بدونه.',
+    plain: 'لتسجيل الدخول إلى FanTravel، افتح هذا الرابط (صالح لمدة 10 دقائق):',
+  },
 };
 
 // La langue de l'app au moment de la demande, transmise dans l'adresse de retour (?lang=…).
@@ -85,7 +93,7 @@ export function linkLocale(url: string): EmailLocale {
   try {
     const callback = new URL(url).searchParams.get('callbackURL');
     const lang = callback ? new URL(callback, 'https://fantravel.app').searchParams.get('lang') : null;
-    return lang === 'en' || lang === 'nl' || lang === 'bg' ? lang : 'fr';
+    return lang === 'en' || lang === 'nl' || lang === 'bg' || lang === 'ar' ? lang : 'fr';
   } catch {
     return 'fr';
   }
@@ -97,7 +105,7 @@ export function magicLinkEmail(url: string, locale: EmailLocale = linkLocale(url
     subject: t.subject,
     text: `${t.plain}\n\n${url}\n\n${t.ignore}`,
     html: `<!doctype html>
-<html lang="${locale}">
+<html lang="${locale}" dir="${locale === 'ar' ? 'rtl' : 'ltr'}">
   <body style="margin:0;padding:24px;background:#f4f6f4;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#0b1d14">
     <div style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:14px;padding:24px">
       <h1 style="margin:0 0 12px;font-size:20px">${t.title}</h1>

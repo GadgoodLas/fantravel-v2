@@ -73,7 +73,7 @@ export function VerificationCard({ clubId, onOpenReports }: { clubId: string; on
       {state.status === 'rejected' && <p className="text-sm text-danger">{t('verify.rejected')}</p>}
       {state.uploadsEnabled ? (
         <>
-          <ol className="flex list-decimal flex-col gap-2 pl-5 text-sm text-muted">
+          <ol className="flex list-decimal flex-col gap-2 ps-5 text-sm text-muted">
             <li>
               {t('verify.step.code')}
               <span className="mt-1 block w-fit rounded-lg bg-night px-3 py-1.5 font-mono text-lg font-bold tracking-widest text-white select-all">
@@ -402,7 +402,7 @@ function ModeratorsList() {
                 </p>
               </div>
             </header>
-            <button type="button" onClick={() => setOpen(open === key ? null : key)} className="text-left text-sm text-sky">
+            <button type="button" onClick={() => setOpen(open === key ? null : key)} className="text-start text-sm text-sky">
               {t('admin.actions30d', { count: String(m.actionCount30d) })}
             </button>
             {open === key && (
@@ -532,11 +532,11 @@ function StatsPanel() {
         </div>
         <p className="mt-2 flex gap-4 text-xs text-muted">
           <span>
-            <span className="mr-1 inline-block size-2 rounded-sm bg-brand" aria-hidden="true" />
+            <span className="me-1 inline-block size-2 rounded-sm bg-brand" aria-hidden="true" />
             {t('stats.signedIn')}
           </span>
           <span>
-            <span className="mr-1 inline-block size-2 rounded-sm bg-sky/40" aria-hidden="true" />
+            <span className="me-1 inline-block size-2 rounded-sm bg-sky/40" aria-hidden="true" />
             {t('stats.anonymous')}
           </span>
         </p>
