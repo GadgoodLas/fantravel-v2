@@ -62,17 +62,18 @@ export async function decideVerification(request: Request, approve: boolean, act
     notifyUsers([request.userId], (locale) =>
       approve
         ? {
-            title: tr(locale, { fr: '✅ Tu es modérateur vérifié', en: '✅ You are a verified moderator', nl: '✅ Je bent geverifieerd moderator' }),
-            body: `${request.clubName} · ${tr(locale, { fr: 'jusqu’au', en: 'until', nl: 'tot' })} ${until.toLocaleDateString(dateLocale(locale))}`,
+            title: tr(locale, { fr: '✅ Tu es modérateur vérifié', en: '✅ You are a verified moderator', nl: '✅ Je bent geverifieerd moderator', bg: '✅ Вече си проверен модератор' }),
+            body: `${request.clubName} · ${tr(locale, { fr: 'jusqu’au', en: 'until', nl: 'tot', bg: 'до' })} ${until.toLocaleDateString(dateLocale(locale))}`,
             url: '/',
             tag: `verification-${request.clubId}`,
           }
         : {
-            title: tr(locale, { fr: 'Vérification refusée', en: 'Verification declined', nl: 'Verificatie afgewezen' }),
+            title: tr(locale, { fr: 'Vérification refusée', en: 'Verification declined', nl: 'Verificatie afgewezen', bg: 'Проверката е отказана' }),
             body: tr(locale, {
               fr: 'Le justificatif n’a pas pu être validé. Tu peux en envoyer un autre depuis ton profil.',
               en: 'Your proof could not be validated. You can send another one from your profile.',
               nl: 'Je bewijs kon niet worden goedgekeurd. Je kunt een nieuw bewijs sturen vanuit je profiel.',
+              bg: 'Доказателството не можа да бъде одобрено. Можеш да изпратиш ново от профила си.',
             }),
             url: '/',
             tag: `verification-${request.clubId}`,
@@ -102,11 +103,12 @@ export async function revokeModerator(userId: string, clubId: string, actorId: s
   const [c] = await db.select({ name: club.name }).from(club).where(eq(club.id, clubId));
   inBackground('Notification retrait du rôle', () =>
     notifyUsers([userId], (locale) => ({
-      title: tr(locale, { fr: 'Rôle de modérateur retiré', en: 'Moderator role removed', nl: 'Moderatorrol ingetrokken' }),
+      title: tr(locale, { fr: 'Rôle de modérateur retiré', en: 'Moderator role removed', nl: 'Moderatorrol ingetrokken', bg: 'Ролята на модератор е отнета' }),
       body: `${c?.name ?? ''} · ${tr(locale, {
         fr: 'Tu restes membre du club. Écris-nous via « Donner mon avis » si tu penses que c’est une erreur.',
         en: 'You stay a member of the club. Tell us via “Give feedback” if you think this is a mistake.',
         nl: 'Je blijft lid van de club. Laat het ons weten via “Feedback geven” als je denkt dat dit een vergissing is.',
+        bg: 'Оставаш член на клуба. Пиши ни чрез „Дай мнение“, ако смяташ, че това е грешка.',
       })}`,
       url: '/',
       tag: `moderator-${clubId}`,

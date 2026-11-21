@@ -35,3 +35,12 @@ test('téléphone réglé en néerlandais : l’app et le lien de déplacement e
   await expect(page.getByLabel('Ontvang een inloglink per e-mail')).toBeVisible();
   await context.close();
 });
+
+test('téléphone réglé en bulgare : l’app en bulgare', async ({ browser, request }) => {
+  await reset(request);
+  const context = await browser.newContext({ ...CONTEXT, locale: 'bg-BG' });
+  const page = await context.newPage();
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'На кой клуб си фен?' })).toBeVisible();
+  await context.close();
+});

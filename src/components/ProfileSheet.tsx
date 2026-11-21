@@ -147,7 +147,7 @@ export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub, onAdmi
 
         <section className="mb-6">
           <h3 className="mb-2 text-sm font-semibold tracking-wide text-muted uppercase">{t('profile.language')}</h3>
-          <div className="grid grid-cols-3 gap-2 rounded-2xl bg-night-2 p-1" role="radiogroup">
+          <div className="grid grid-cols-2 gap-2 rounded-2xl bg-night-2 p-1" role="radiogroup">
             {LOCALES.map((l) => (
               <button
                 key={l}

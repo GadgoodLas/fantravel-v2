@@ -40,7 +40,7 @@ export interface Me {
   email: string;
   image: string | null;
   homeCity: string | null;
-  locale: 'fr' | 'en' | 'nl';
+  locale: 'fr' | 'en' | 'nl' | 'bg';
   isAdmin: boolean;
   clubs: (ClubRef & { role: 'fan' | 'moderator'; verifiedUntil: string | null; mutedUntil: string | null })[];
 }
@@ -328,7 +328,7 @@ export const api = {
       throw e;
     }),
   me: () => request<Me>('GET', '/api/me'),
-  updateMe: (changes: { locale?: 'fr' | 'en' | 'nl'; homeCity?: string | null }) => request<Me>('PATCH', '/api/me', changes),
+  updateMe: (changes: { locale?: 'fr' | 'en' | 'nl' | 'bg'; homeCity?: string | null }) => request<Me>('PATCH', '/api/me', changes),
   deleteAccount: (confirm: string) => requestEmpty('DELETE', '/api/me', { confirm }),
   joinClub: (clubId: string) => request<Me>('PUT', '/api/me/club', { clubId }),
   subscribePush: (subscription: PushSubscriptionJSON) => requestEmpty('POST', '/api/me/push', subscription),

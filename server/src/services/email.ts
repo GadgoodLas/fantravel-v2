@@ -43,7 +43,7 @@ export async function sendEmail({ to, subject, html, text }: EmailInput): Promis
   }
 }
 
-type EmailLocale = 'fr' | 'en' | 'nl';
+type EmailLocale = 'fr' | 'en' | 'nl' | 'bg';
 
 const MAGIC_LINK_TEXTS: Record<EmailLocale, { subject: string; title: string; intro: string; button: string; ignore: string; plain: string }> = {
   fr: {
@@ -70,6 +70,14 @@ const MAGIC_LINK_TEXTS: Record<EmailLocale, { subject: string; title: string; in
     ignore: 'Heb je hier niet om gevraagd? Negeer deze e-mail: zonder deze link kan niemand inloggen.',
     plain: 'Open deze link om in te loggen bij FanTravel (10 minuten geldig):',
   },
+  bg: {
+    subject: 'Твоят линк за вход във FanTravel',
+    title: 'Вход във FanTravel',
+    intro: 'Натисни бутона по-долу, за да влезеш. Линкът е валиден 10 минути и работи само веднъж.',
+    button: 'Вход',
+    ignore: 'Ако не си искал този линк, игнорирай имейла: без него никой не може да влезе.',
+    plain: 'Отвори този линк, за да влезеш във FanTravel (валиден 10 минути):',
+  },
 };
 
 // La langue de l'app au moment de la demande, transmise dans l'adresse de retour (?lang=…).
@@ -77,7 +85,7 @@ export function linkLocale(url: string): EmailLocale {
   try {
     const callback = new URL(url).searchParams.get('callbackURL');
     const lang = callback ? new URL(callback, 'https://fantravel.app').searchParams.get('lang') : null;
-    return lang === 'en' || lang === 'nl' ? lang : 'fr';
+    return lang === 'en' || lang === 'nl' || lang === 'bg' ? lang : 'fr';
   } catch {
     return 'fr';
   }

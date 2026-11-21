@@ -10,6 +10,7 @@ describe('email de connexion', () => {
   it('suit la langue de l’app', () => {
     expect(linkLocale(link('nl'))).toBe('nl');
     expect(linkLocale(link('en'))).toBe('en');
+    expect(linkLocale(link('bg'))).toBe('bg');
     expect(linkLocale(link())).toBe('fr');
     expect(linkLocale(link('xx'))).toBe('fr');
     expect(linkLocale('pas une adresse')).toBe('fr');
@@ -23,7 +24,11 @@ describe('email de connexion', () => {
     expect(email.text).toContain(link('nl'));
   });
 
+  it('écrit l’email en bulgare', () => {
+    expect(magicLinkEmail(link('bg')).subject).toBe('Твоят линк за вход във FanTravel');
+  });
+
   it('notifications : le texte de chaque langue', () => {
-    expect(tr('nl', { fr: 'Salon', en: 'Room', nl: 'Wedstrijdroom' })).toBe('Wedstrijdroom');
+    expect(tr('nl', { fr: 'Salon', en: 'Room', nl: 'Wedstrijdroom', bg: 'Чат' })).toBe('Wedstrijdroom');
   });
 });

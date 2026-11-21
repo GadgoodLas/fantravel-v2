@@ -11,7 +11,7 @@ export const meRouter = Router();
 
 meRouter.use(requireAuth);
 
-const LOCALES = ['fr', 'en', 'nl'] as const;
+const LOCALES = ['fr', 'en', 'nl', 'bg'] as const;
 type Locale = (typeof LOCALES)[number];
 
 async function loadProfile(userId: string) {

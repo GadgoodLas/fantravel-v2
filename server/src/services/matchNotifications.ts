@@ -29,7 +29,7 @@ function formatTime(date: Date, locale: Locale, timeZone?: string): string {
 export async function notifyMeetupCreated(m: { matchId: string; clubId: string; createdBy: string; placeName: string; meetAt: Date }) {
   const recipients = (await attendingMembers(m.matchId, m.clubId)).filter((id) => id !== m.createdBy);
   return notifyUsers(recipients, (locale) => ({
-    title: tr(locale, { fr: '📍 Rendez-vous fixé', en: '📍 Meeting point set', nl: '📍 Verzamelpunt bekend' }),
+    title: tr(locale, { fr: '📍 Rendez-vous fixé', en: '📍 Meeting point set', nl: '📍 Verzamelpunt bekend', bg: '📍 Сборът е определен' }),
     body: `${m.placeName} · ${formatTime(m.meetAt, locale)}`,
     url: TAB_MATCH,
     tag: `meetup-${m.matchId}`,
@@ -40,7 +40,7 @@ export async function notifyMeetupCreated(m: { matchId: string; clubId: string; 
 export async function notifyMeetupUpdated(m: { matchId: string; clubId: string; updatedBy: string; placeName: string; meetAt: Date }) {
   const recipients = (await attendingMembers(m.matchId, m.clubId)).filter((id) => id !== m.updatedBy);
   return notifyUsers(recipients, (locale) => ({
-    title: tr(locale, { fr: '📍 Rendez-vous modifié', en: '📍 Meeting point changed', nl: '📍 Verzamelpunt gewijzigd' }),
+    title: tr(locale, { fr: '📍 Rendez-vous modifié', en: '📍 Meeting point changed', nl: '📍 Verzamelpunt gewijzigd', bg: '📍 Сборът е променен' }),
     body: `${m.placeName} · ${formatTime(m.meetAt, locale)}`,
     url: TAB_MATCH,
     tag: `meetup-${m.matchId}`,
@@ -51,7 +51,7 @@ export async function notifyMeetupUpdated(m: { matchId: string; clubId: string; 
 export async function notifyMatchAlert(a: { matchId: string; clubId: string; createdBy: string; body: string }) {
   const recipients = (await attendingMembers(a.matchId, a.clubId)).filter((id) => id !== a.createdBy);
   return notifyUsers(recipients, (locale) => ({
-    title: tr(locale, { fr: '📢 Info de dernière minute', en: '📢 Last-minute info', nl: '📢 Laatste nieuws' }),
+    title: tr(locale, { fr: '📢 Info de dernière minute', en: '📢 Last-minute info', nl: '📢 Laatste nieuws', bg: '📢 Последна информация' }),
     body: a.body,
     url: TAB_MATCH,
     tag: `alert-${a.matchId}`,
@@ -72,13 +72,14 @@ export async function notifyChatMessage(m: { matchId: string; clubId: string; au
   let sent = 0;
   for (const [count, ids] of batches) {
     sent += await notifyUsers(ids, (locale) => ({
-      title: tr(locale, { fr: '💬 Salon du match', en: '💬 Match room', nl: '💬 Wedstrijdroom' }),
+      title: tr(locale, { fr: '💬 Salon du match', en: '💬 Match room', nl: '💬 Wedstrijdroom', bg: '💬 Чат на мача' }),
       body:
         count > 1
           ? tr(locale, {
               fr: `${count} nouveaux messages, dont ${m.authorName} : ${m.body}`,
               en: `${count} new messages, including ${m.authorName}: ${m.body}`,
               nl: `${count} nieuwe berichten, waaronder ${m.authorName}: ${m.body}`,
+              bg: `${count} нови съобщения, сред които ${m.authorName}: ${m.body}`,
             })
           : `${m.authorName} : ${m.body}`,
       url: TAB_MATCH,
@@ -120,7 +121,7 @@ export async function runMeetupReminders(now = new Date()): Promise<number> {
     const minutes = Math.max(1, Math.round((m.meetAt.getTime() - now.getTime()) / 60_000));
 
     sent += await notifyUsers(recipients, (locale) => ({
-      title: tr(locale, { fr: `⏰ Rendez-vous dans ${minutes} min`, en: `⏰ Meetup in ${minutes} min`, nl: `⏰ Verzamelen over ${minutes} min` }),
+      title: tr(locale, { fr: `⏰ Rendez-vous dans ${minutes} min`, en: `⏰ Meetup in ${minutes} min`, nl: `⏰ Verzamelen over ${minutes} min`, bg: `⏰ Сбор след ${minutes} мин` }),
       body: `${m.placeName} · ${formatTime(m.meetAt, locale)} · ${m.clubName}`,
       url: TAB_MATCH,
       tag: `meetup-reminder-${m.id}`,
