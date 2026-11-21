@@ -215,7 +215,7 @@ function PostCard({ post, canInteract, signedIn, onRequestLogin, onChange, onDel
         )}
       </header>
 
-      {post.body && <p className="mt-3 text-base break-words whitespace-pre-wrap">{post.body}</p>}
+      {post.body && <p dir="auto" className="mt-3 text-base break-words whitespace-pre-wrap">{post.body}</p>}
       {post.imageUrl && (
         <img
           src={post.imageUrl}
@@ -335,7 +335,7 @@ function Comments({ postId, canInteract, signedIn, onRequestLogin, onCountChange
                 canInteract && <ReportButton type="comment" id={c.id} className="ms-auto" />
               )}
             </div>
-            <p className="mt-0.5 text-sm break-words whitespace-pre-wrap">{c.body}</p>
+            <p dir="auto" className="mt-0.5 text-sm break-words whitespace-pre-wrap">{c.body}</p>
           </div>
         </div>
       ))}

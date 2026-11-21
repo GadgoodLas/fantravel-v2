@@ -187,7 +187,7 @@ export function ReportsPanel({ clubId, onBack }: { clubId?: string; onBack?: () 
               {t(`reports.type.${item.type}`)} · {t('reports.count', { count: String(item.count) })}
             </span>
           </header>
-          {item.body && <p className="text-sm break-words whitespace-pre-wrap">{item.body}</p>}
+          {item.body && <p dir="auto" className="text-sm break-words whitespace-pre-wrap">{item.body}</p>}
           {item.imageUrl && <img src={item.imageUrl} alt="" className="max-h-60 rounded-xl object-cover" />}
           {item.reasons.length > 0 && (
             <ul className="flex flex-col gap-1 text-xs text-muted">
@@ -458,7 +458,7 @@ function FeedbackList() {
       {items?.length === 0 && <p className="py-6 text-center text-sm text-muted">{t('admin.noFeedback')}</p>}
       {items?.map((f) => (
         <article key={f.id} className={`flex flex-col gap-2 rounded-2xl bg-night-2 p-4 ${f.handledAt ? 'opacity-60' : ''}`}>
-          <p className="text-sm break-words whitespace-pre-wrap">{f.message}</p>
+          <p dir="auto" className="text-sm break-words whitespace-pre-wrap">{f.message}</p>
           <p className="text-xs text-muted">
             {f.user ? `${f.user.name || '—'} · ${f.user.email}` : t('admin.feedbackAnonymous')} · {relativeTime(f.createdAt)}
           </p>

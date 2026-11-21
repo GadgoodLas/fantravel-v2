@@ -130,7 +130,7 @@ function Alerts({ alerts, isModerator, matchId, clubId, onChange }: { alerts: Ma
       {alerts.map((a) => (
         <div key={a.id} role="alert" className="rounded-2xl border border-amber-400/60 bg-amber-400/15 p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-amber-300">📢 {t('alerts.title')} · {relativeTime(a.createdAt)}</p>
-          <p className="mt-1 whitespace-pre-line font-semibold">{a.body}</p>
+          <p dir="auto" className="mt-1 whitespace-pre-line font-semibold">{a.body}</p>
           {isModerator && (
             <button type="button" onClick={() => remove(a)} className="mt-2 h-9 text-sm text-muted underline">
               {t('alerts.remove')}
@@ -398,7 +398,7 @@ function Meetups({ room, matchId, clubId, setRoom }: MemberRoomProps) {
 
       {room.meetups.map((m) => (
         <article key={m.id} className="rounded-2xl border border-brand/40 bg-brand/10 p-4">
-          <p className="text-lg font-bold break-words">📍 {m.placeName}</p>
+          <p dir="auto" className="text-lg font-bold break-words">📍 {m.placeName}</p>
           <p className="mt-1 text-base first-letter:uppercase">{timeFmt(m.meetAt)}</p>
           <p className="mt-1 text-xs text-muted">{t('meetup.by', { name: m.createdBy.name || '—' })}</p>
           <div className="mt-3 flex items-center gap-2">
@@ -675,7 +675,7 @@ function Chat({ messages, viewerId, isModerator, matchId, clubId, connected, set
                   <ReportButton type="message" id={m.id} className="ms-auto" />
                 )}
               </div>
-              <p className="text-sm break-words whitespace-pre-wrap">{m.body}</p>
+              <p dir="auto" className="text-sm break-words whitespace-pre-wrap">{m.body}</p>
             </div>
           </li>
         ))}
@@ -684,7 +684,7 @@ function Chat({ messages, viewerId, isModerator, matchId, clubId, connected, set
             <span className="size-7 shrink-0" aria-hidden="true" />
             <div className="min-w-0 flex-1">
               <span className="text-xs text-muted">⏳ {t('chat.pending')}</span>
-              <p className="text-sm break-words whitespace-pre-wrap">{p.body}</p>
+              <p dir="auto" className="text-sm break-words whitespace-pre-wrap">{p.body}</p>
             </div>
           </li>
         ))}

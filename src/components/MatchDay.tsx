@@ -46,7 +46,7 @@ export function MatchDay({ match, meetups }: { match: NextMatch; meetups: Meetup
       {step === 'meetup' && meetup && (
         <div className="mt-3">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted">{t('matchday.next.meetup')}</p>
-          <p className="mt-1 text-2xl font-bold">📍 {meetup.placeName}</p>
+          <p dir="auto" className="mt-1 text-2xl font-bold">📍 {meetup.placeName}</p>
           <p className="mt-1 text-lg">
             {time(meetup.meetAt)} · {t('matchday.in', { time: untilText(new Date(meetup.meetAt).getTime() - now) })}
           </p>

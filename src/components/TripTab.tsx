@@ -140,7 +140,7 @@ function StadiumCard({ stadium, kickoffAt }: { stadium: Stadium; kickoffAt: stri
           <h3 className="text-xs font-semibold tracking-wide text-muted uppercase">{t('trip.bannedItems')}</h3>
           <ul className="mt-1 flex flex-wrap gap-1.5">
             {banned.map((item) => (
-              <li key={item} className="rounded-full bg-danger/15 px-3 py-1 text-sm text-danger">
+              <li key={item} dir="auto" className="rounded-full bg-danger/15 px-3 py-1 text-sm text-danger">
                 🚫 {item}
               </li>
             ))}
@@ -157,7 +157,14 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
   return (
     <div>
       <h3 className="text-xs font-semibold tracking-wide text-muted uppercase">{label}</h3>
-      <p className={`mt-0.5 break-words whitespace-pre-wrap ${strong ? 'text-lg font-semibold' : 'text-base'}`}>{value}</p>
+      <p className={`mt-0.5 break-words ${strong ? 'text-lg font-semibold' : 'text-base'}`}>
+        {/* Chaque ligne prend son propre sens de lecture : une fiche peut mêler arabe et français. */}
+        {value.split('\n').map((line, i) => (
+          <span key={i} dir="auto" className="block min-h-[1lh] whitespace-pre-wrap">
+            {line}
+          </span>
+        ))}
+      </p>
     </div>
   );
 }
