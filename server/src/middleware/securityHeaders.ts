@@ -4,10 +4,11 @@ import type { NextFunction, Request, Response } from 'express';
 
 function websocketOrigins(): string[] {
   // Safari ancien ne compte pas wss:// dans 'self' : on nomme l'adresse officielle.
-  return [process.env.CANONICAL_URL, process.env.APP_URL]
+  const origins = [process.env.CANONICAL_URL, process.env.APP_URL]
     .filter((u): u is string => Boolean(u))
     .map((u) => new URL(u))
     .map((u) => `${u.protocol === 'https:' ? 'wss' : 'ws'}://${u.host}`);
+  return [...new Set(origins)];
 }
 
 export function contentSecurityPolicy(): string {
