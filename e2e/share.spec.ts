@@ -9,6 +9,14 @@ test('lien d’invitation d’un club : on arrive sur « rejoins les supporters 
   await expect(page).toHaveURL(/\/$/); // adresse nettoyée
 });
 
+test('lien de campagne (?tab=match) : le nouveau venu arrive sur l’onglet Match du club', async ({ page, request }) => {
+  const seed = await reset(request);
+  await page.goto(`/c/${seed.homeClubId}?src=ca-e2e&tab=match`);
+  await page.getByRole('button', { name: 'Plus tard' }).click();
+  await page.getByRole('button', { name: /Plus tard|Continuer/ }).click();
+  await expect(page.getByRole('navigation').getByRole('button', { name: 'Match', exact: true })).toHaveAttribute('aria-current', 'page');
+});
+
 test('lien de déplacement : aperçu propre au match, puis l’onglet Déplacement', async ({ page, request }) => {
   const seed = await reset(request);
   // Ce que voient WhatsApp, Facebook… en lisant le lien.

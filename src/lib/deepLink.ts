@@ -1,6 +1,6 @@
 // Liens partagés, lus une fois à l'ouverture de l'app (avant le premier affichage) :
 //   /m/<match>?c=<club>  → un déplacement : club choisi (si aucun), onglet Déplacement ;
-//   /c/<club>            → une invitation : club choisi (si aucun), onglet Mon club ;
+//   /c/<club>            → une invitation : club choisi (si aucun), onglet Mon club (?tab=match : onglet Match) ;
 //   ?src=<source>        → d'où vient la visite (vidéo, flyer, partage…), comptée anonymement.
 // Un club déjà choisi n'est jamais remplacé en silence. L'adresse est ensuite nettoyée (« / »).
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -47,7 +47,7 @@ export function applyDeepLink(): void {
     if (read('ft.onboarding') !== 'done') write('ft.onboarding', 'account');
   }
   if (matchLink) write('ft.tab', 'trip');
-  if (clubLink) write('ft.tab', 'club');
+  if (clubLink) write('ft.tab', url.searchParams.get('tab') === 'match' ? 'match' : 'club');
 
   if (matchLink || clubLink || src || lang) window.history.replaceState(null, '', '/');
 }

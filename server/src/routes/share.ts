@@ -1,6 +1,7 @@
 // Liens à partager : /m/:matchId (un déplacement) et /c/:clubId (rejoindre un club).
 // Ils renvoient l'app, avec un titre, une description et une image propres au lien, pour un bel
 // aperçu dans WhatsApp, Facebook, X… L'app lit ensuite le lien et ouvre le bon club / le bon onglet.
+import { campaignClub } from '../campaigns';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Router } from 'express';
@@ -97,6 +98,12 @@ export function shareRouter(dist: string): Router {
     res.setHeader('Cache-Control', 'no-cache');
     res.type('html').send(renderShell(dist, meta));
   };
+  // Lien de campagne (fantravel.app/?src=ca) : direction le club concerné, onglet Match.
+  router.get('/', (req, res, next) => {
+    const clubId = campaignClub(req.query.src);
+    if (!clubId) return next();
+    res.redirect(302, `/c/${clubId}?src=${encodeURIComponent(String(req.query.src))}&tab=match`);
+  });
   router.get('/m/:matchId', async (req, res, next) => {
     try {
       const clubId = typeof req.query.c === 'string' && isUuid(req.query.c) ? req.query.c : null;
