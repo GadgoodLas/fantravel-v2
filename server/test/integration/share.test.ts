@@ -36,6 +36,10 @@ describe('liens partagés (intégration)', () => {
     const { home } = await rivalry();
     expect((await clubMeta(home))!.title).toMatch(/^Rejoins les supporters de /);
     expect(await clubMeta('pas-un-uuid')).toBeNull();
+    // Aperçu dans la langue du public visé.
+    expect((await clubMeta(home, 'ar'))!.title).toMatch(/^انضم إلى جماهير /);
+    expect((await clubMeta(home, 'nl'))!.title).toMatch(/^Sluit je aan bij de supporters van /);
+    expect((await clubMeta(home, 'bg'))!.lang).toBe('bg');
     expect(await matchMeta('00000000-0000-4000-8000-000000000000', null)).toBeNull();
   });
 

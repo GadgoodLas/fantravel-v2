@@ -5,10 +5,12 @@ import { campaignClub } from '../src/campaigns';
 describe('liens de campagne', () => {
   it('reconnaît une campagne et ses variantes', () => {
     const ca = campaignClub('ca');
-    expect(ca).toMatch(/^[0-9a-f-]{36}$/);
+    expect(ca?.clubId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(ca?.lang).toBe('ar');
+    expect(campaignClub('psv')?.lang).toBe('nl');
     expect(campaignClub('ca-fb')).toBe(ca);
     expect(campaignClub('CA-agence')).toBe(ca);
-    expect(campaignClub('psv')).not.toBe(ca);
+    expect(campaignClub('psv')?.clubId).not.toBe(ca?.clubId);
   });
 
   it('ignore les autres sources', () => {

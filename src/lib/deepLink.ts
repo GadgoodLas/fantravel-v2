@@ -72,10 +72,16 @@ export function takeSource(): string | null {
 }
 
 // Liens à partager (avec leur source, pour savoir ce qui marche).
+// hl = langue de l'aperçu du lien : celle de la personne qui partage (ses amis parlent souvent sa langue).
+function previewLang(): string {
+  const locale = read('ft.locale');
+  return typeof locale === 'string' ? `&hl=${locale}` : '';
+}
+
 export function matchShareUrl(matchId: string, clubId: string): string {
-  return `${window.location.origin}/m/${matchId}?c=${clubId}&src=partage`;
+  return `${window.location.origin}/m/${matchId}?c=${clubId}&src=partage${previewLang()}`;
 }
 
 export function clubInviteUrl(clubId: string): string {
-  return `${window.location.origin}/c/${clubId}?src=invitation`;
+  return `${window.location.origin}/c/${clubId}?src=invitation${previewLang()}`;
 }
