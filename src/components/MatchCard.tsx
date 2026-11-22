@@ -1,3 +1,4 @@
+import { formatRound } from '../lib/round';
 import type { NextMatch } from '../api';
 import { useI18n, dateLocale } from '../i18n';
 import { ClubLogo } from './ClubLogo';
@@ -53,7 +54,7 @@ export function MatchCard({ match }: { match: NextMatch }) {
       <div className="flex items-center justify-between gap-2 text-sm text-muted">
         <span className="truncate">
           {match.competition.name}
-          {match.round ? ` · ${match.round}` : ''}
+          {match.round ? ` · ${formatRound(match.round, t)}` : ''}
         </span>
         {status && (
           <span
