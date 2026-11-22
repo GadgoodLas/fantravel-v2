@@ -53,6 +53,8 @@ export const user = pgTable('user', {
   image: text('image'),
   homeCity: text('home_city'),
   locale: text('locale').notNull().default('fr'),
+  // Lien suivi par lequel la personne est arrivée avant de créer son compte (?src=…), pour mesurer les campagnes.
+  source: text('source'),
   createdAt: createdAt(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });

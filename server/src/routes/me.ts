@@ -1,3 +1,4 @@
+import { cleanSource } from '../services/audience';
 import { Router } from 'express';
 import { and, eq, ne } from 'drizzle-orm';
 import { db } from '../db/client';
@@ -23,6 +24,7 @@ async function loadProfile(userId: string) {
       image: userTable.image,
       homeCity: userTable.homeCity,
       locale: userTable.locale,
+      source: userTable.source,
     })
     .from(userTable)
     .where(eq(userTable.id, userId))
@@ -53,8 +55,8 @@ meRouter.get('/', async (_req, res) => {
 // PATCH /api/me — langue et ville
 meRouter.patch('/', async (req, res) => {
   const { user } = currentSession(res);
-  const body = (req.body ?? {}) as { locale?: unknown; homeCity?: unknown };
-  const changes: { locale?: Locale; homeCity?: string | null; updatedAt: Date } = { updatedAt: new Date() };
+  const body = (req.body ?? {}) as { locale?: unknown; homeCity?: unknown; source?: unknown };
+  const changes: { locale?: Locale; homeCity?: string | null; source?: string; updatedAt: Date } = { updatedAt: new Date() };
 
   if (body.locale !== undefined) {
     if (!LOCALES.includes(body.locale as Locale)) {
@@ -69,6 +71,14 @@ meRouter.patch('/', async (req, res) => {
       return;
     }
     changes.homeCity = typeof body.homeCity === 'string' ? body.homeCity.trim() || null : null;
+  }
+
+  // Source de la première visite : enregistrée une seule fois, et seulement pour un compte créé il y a
+  // moins de 24 h (un ancien membre qui clique plus tard un lien de campagne ne compte pas comme recrue).
+  const source = cleanSource(body.source);
+  if (source) {
+    const [row] = await db.select({ source: userTable.source, createdAt: userTable.createdAt }).from(userTable).where(eq(userTable.id, user.id));
+    if (row && !row.source && Date.now() - row.createdAt.getTime() < 86_400_000) changes.source = source;
   }
 
   await db.update(userTable).set(changes).where(eq(userTable.id, user.id));

@@ -1,6 +1,7 @@
 // Point d'entrée de l'interface : onboarding tant qu'il n'est pas fini, puis les 3 onglets.
 // Le club choisi est gardé en local tant qu'on n'est pas connecté, puis enregistré
 // côté serveur (adhésion au club) dès la connexion.
+import { firstSource } from './lib/deepLink';
 import { useCallback, useEffect, useState, useRef } from 'react';
 import { syncPush } from './lib/push';
 import { api, type ClubSummary, type Me } from './api';
@@ -46,6 +47,9 @@ function Shell() {
       .me()
       .then((profile) => {
         setMe(profile);
+        // Compte tout neuf arrivé par un lien suivi : on note la source (le serveur ne l'accepte qu'une fois).
+        const src = firstSource();
+        if (src && !profile.source) api.updateMe({ source: src }).catch(() => undefined);
         if (profile.locale !== localeRef.current) {
           api.updateMe({ locale: localeRef.current }).catch(() => undefined);
         }

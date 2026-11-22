@@ -68,3 +68,35 @@ describe('mesure d’audience (intégration)', () => {
     expect(res.body.topClubs[0]).toMatchObject({ id: home, members: 2 });
   });
 });
+
+describe('conversion par source (intégration)', () => {
+  it('la source n’est notée qu’une fois, et seulement pour un compte tout neuf', async () => {
+    const fan = await createUser('Recrue');
+    expect((await asUser(fan).patch('/api/me').send({ source: 'ca-fb' })).body.source).toBe('ca-fb');
+    expect((await asUser(fan).patch('/api/me').send({ source: 'psv' })).body.source).toBe('ca-fb');
+
+    const veteran = await createUser('Ancien');
+    await db.update(user).set({ createdAt: new Date(Date.now() - 3 * 86_400_000) }).where(eq(user.id, veteran));
+    expect((await asUser(veteran).patch('/api/me').send({ source: 'ca' })).body.source).toBeNull();
+    // Une source mal formée est ignorée.
+    const other = await createUser('Autre');
+    expect((await asUser(other).patch('/api/me').send({ source: '<script>' })).body.source).toBeNull();
+  });
+
+  it('stats : visites, comptes créés et « J’y vais » par source', async () => {
+    const { home, homeFan, matchId } = await rivalry();
+    const boss = await createUser('Stats');
+    await db.update(user).set({ email: 'stats@fantravel.test' }).where(eq(user.id, boss));
+    resetAdminCache();
+    await asUser(homeFan).patch('/api/me').send({ source: 'ca' });
+    const second = await createUser('Deuxième');
+    await join(second, home);
+    await asUser(second).patch('/api/me').send({ source: 'ca' });
+    await asUser(homeFan).put(`/api/matches/${matchId}/attendance`).send({ clubId: home, status: 'going' });
+    await asUser(null).post('/api/v').set('User-Agent', PHONE).send({ src: 'ca' });
+    await flushBackground();
+
+    const res = await asUser(boss).get('/api/admin/stats');
+    expect(res.body.sources).toContainEqual({ source: 'ca', arrivals: 1, accounts: 2, going: 1 });
+  });
+});

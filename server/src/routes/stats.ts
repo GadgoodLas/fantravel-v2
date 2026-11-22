@@ -1,6 +1,6 @@
 // Audience anonyme (POST /api/v) et statistiques pour l'administrateur (GET /api/admin/stats).
 import { Router } from 'express';
-import { count, countDistinct, desc, eq, gte, isNull, sql } from 'drizzle-orm';
+import { and, count, countDistinct, desc, eq, gte, isNotNull, isNull, sql } from 'drizzle-orm';
 import { db } from '../db/client';
 import { attendance, club, clubMember, feedback, meetup, message, post, postComment, session, user, visitDaily, visitSource } from '../db/schema';
 import { optionalSession } from '../middleware/requireAuth';
@@ -83,6 +83,21 @@ adminStatsRouter.get('/', async (_req, res) => {
     .orderBy(desc(sql`2`))
     .limit(20);
 
+  // Par source : comptes créés (30 jours) et parmi eux, ceux qui ont dit « J'y vais » au moins une fois.
+  const since = new Date(`${days[0]}T00:00:00Z`);
+  const recruits = await db
+    .select({
+      source: user.source,
+      accounts: sql<number>`count(distinct ${user.id})::int`,
+      going: sql<number>`count(distinct ${attendance.userId})::int`,
+    })
+    .from(user)
+    .leftJoin(attendance, eq(attendance.userId, user.id))
+    .where(and(isNotNull(user.source), gte(user.createdAt, since)))
+    .groupBy(user.source);
+  const recruitsBySource = new Map(recruits.map((r) => [r.source as string, r]));
+  const sourceNames = [...new Set([...sources.map((s) => s.source), ...recruits.map((r) => r.source as string)])];
+
   const byDay = <T extends { day: string }>(rows: T[]) => new Map(rows.map((r) => [r.day, r]));
   const s = byDay(signups);
   const p = byDay(posted);
@@ -99,7 +114,14 @@ adminStatsRouter.get('/', async (_req, res) => {
       posts: Number(p.get(day)?.value ?? 0),
     })),
     topClubs: topClubs.map((c) => ({ ...c, members: Number(c.members) })),
-    sources: sources.map((s) => ({ source: s.source, arrivals: Number(s.arrivals) })),
+    sources: sourceNames
+      .map((name) => ({
+        source: name,
+        arrivals: Number(sources.find((s) => s.source === name)?.arrivals ?? 0),
+        accounts: Number(recruitsBySource.get(name)?.accounts ?? 0),
+        going: Number(recruitsBySource.get(name)?.going ?? 0),
+      }))
+      .sort((a, b) => b.accounts - a.accounts || b.arrivals - a.arrivals),
   });
 });
 

@@ -31,6 +31,8 @@ export function applyDeepLink(): void {
     } catch {
       // ignoré
     }
+    // Première source connue de cet appareil : rattachée au compte s'il est créé ensuite.
+    if (!read('ft.firstSrc')) write('ft.firstSrc', src);
   }
 
   // Retour d'un lien de connexion (?lang=…) : même langue que l'appareil qui l'a demandé.
@@ -50,6 +52,12 @@ export function applyDeepLink(): void {
   if (clubLink) write('ft.tab', url.searchParams.get('tab') === 'match' ? 'match' : 'club');
 
   if (matchLink || clubLink || src || lang) window.history.replaceState(null, '', '/');
+}
+
+// Source de la première visite de cet appareil (pour le compte qui sera créé).
+export function firstSource(): string | null {
+  const src = read('ft.firstSrc');
+  return typeof src === 'string' ? src : null;
 }
 
 // Source de la visite, à transmettre une seule fois.

@@ -546,14 +546,28 @@ function StatsPanel() {
         <h4 className="mb-1 text-sm font-semibold">{t('stats.sources')}</h4>
         <p className="mb-2 text-xs text-muted">{t('stats.sourcesHint')}</p>
         {stats.sources.length === 0 && <p className="text-sm text-muted">—</p>}
-        <ul className="flex flex-col gap-1 text-sm">
-          {stats.sources.map((s) => (
-            <li key={s.source} className="flex gap-2">
-              <span className="min-w-0 flex-1 truncate font-mono">{s.source}</span>
-              <span className="tabular-nums">{s.arrivals}</span>
-            </li>
-          ))}
-        </ul>
+        {stats.sources.length > 0 && (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-xs text-muted">
+                <th className="text-start font-normal">{t('stats.source')}</th>
+                <th className="text-end font-normal">{t('stats.sourceVisits')}</th>
+                <th className="text-end font-normal">{t('stats.sourceAccounts')}</th>
+                <th className="text-end font-normal">{t('stats.sourceGoing')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {stats.sources.map((s) => (
+                <tr key={s.source}>
+                  <td className="max-w-0 truncate py-0.5 font-mono">{s.source}</td>
+                  <td className="text-end tabular-nums">{s.arrivals}</td>
+                  <td className="text-end tabular-nums">{s.accounts}</td>
+                  <td className="text-end tabular-nums">{s.going}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </section>
 
       <section className="rounded-2xl bg-night-2 p-3">

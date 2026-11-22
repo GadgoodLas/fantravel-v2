@@ -41,6 +41,7 @@ export interface Me {
   image: string | null;
   homeCity: string | null;
   locale: 'fr' | 'en' | 'nl' | 'bg' | 'ar';
+  source: string | null;
   isAdmin: boolean;
   clubs: (ClubRef & { role: 'fan' | 'moderator'; verifiedUntil: string | null; mutedUntil: string | null })[];
 }
@@ -251,7 +252,7 @@ export interface AdminStats {
   };
   daily: { day: string; visitors: number; signedInVisitors: number; pageviews: number; signups: number; posts: number }[];
   topClubs: { id: string; name: string; logoUrl: string | null; members: number }[];
-  sources: { source: string; arrivals: number }[];
+  sources: { source: string; arrivals: number; accounts: number; going: number }[];
 }
 
 export interface AppConfig {
@@ -328,7 +329,7 @@ export const api = {
       throw e;
     }),
   me: () => request<Me>('GET', '/api/me'),
-  updateMe: (changes: { locale?: 'fr' | 'en' | 'nl' | 'bg' | 'ar'; homeCity?: string | null }) => request<Me>('PATCH', '/api/me', changes),
+  updateMe: (changes: { locale?: 'fr' | 'en' | 'nl' | 'bg' | 'ar'; source?: string; homeCity?: string | null }) => request<Me>('PATCH', '/api/me', changes),
   deleteAccount: (confirm: string) => requestEmpty('DELETE', '/api/me', { confirm }),
   joinClub: (clubId: string) => request<Me>('PUT', '/api/me/club', { clubId }),
   subscribePush: (subscription: PushSubscriptionJSON) => requestEmpty('POST', '/api/me/push', subscription),
