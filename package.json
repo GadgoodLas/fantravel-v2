@@ -32,7 +32,7 @@
     "db:migrate:prod": "tsx server/scripts/migrate.ts"
   },
   "dependencies": {
-    "better-auth": "^1.7.14",
+    "better-auth": "^1.7.27",
     "dotenv": "^16.4.5",
     "drizzle-orm": "^0.45.2",
     "express": "^5.3.0",
@@ -61,6 +61,6 @@
     "tailwindcss": "^4.3.0",
     "typescript": "^5.9.3",
     "vite": "^8.3.5",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.1"
   }
 }
