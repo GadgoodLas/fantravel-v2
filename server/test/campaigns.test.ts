@@ -8,6 +8,7 @@ describe('liens de campagne', () => {
     expect(ca?.clubId).toMatch(/^[0-9a-f-]{36}$/);
     expect(ca?.lang).toBe('ar');
     expect(campaignClub('psv')?.lang).toBe('nl');
+    expect(campaignClub('celtic-fb')?.lang).toBe('en');
     expect(campaignClub('ca-fb')).toBe(ca);
     expect(campaignClub('CA-agence')).toBe(ca);
     expect(campaignClub('psv')?.clubId).not.toBe(ca?.clubId);
