@@ -26,8 +26,11 @@ test('nouveau supporter : club, compte par lien email, puis l’app', async ({ p
   await expect(page.getByRole('heading', { name: 'Ne rate pas le rendez-vous' })).toBeVisible();
   await page.getByRole('button', { name: /Plus tard|Continuer/ }).click();
 
-  // L'app : club, prochain match, fil vide, bouton pour poster.
+  // L'app s'ouvre sur le match du club (le lien de connexion ramène au même club, onglet Match).
   await expect(page.getByRole('banner').getByText(HOME_CLUB)).toBeVisible();
+  await expect(page.getByRole('navigation').getByRole('button', { name: 'Match', exact: true })).toHaveAttribute('aria-current', 'page');
+  // Onglet club : fil vide, bouton pour poster.
+  await page.getByRole('navigation').getByRole('button', { name: 'Mon club', exact: true }).click();
   await expect(page.getByText(AWAY_CLUB).first()).toBeVisible();
   await expect(page.getByText('Aucun post pour l’instant. Lance la discussion !')).toBeVisible();
   await expect(page.getByRole('button', { name: /Poster/ })).toBeVisible();
@@ -87,7 +90,6 @@ test('dans l’appli Facebook : pas de bouton Google, l’email est proposé', a
   await page.goto('/');
   await page.getByRole('searchbox', { name: 'Rechercher un club' }).fill('Olympique');
   await page.getByRole('button', { name: HOME_CLUB }).click();
-  await page.getByRole('button', { name: 'Continuer' }).click();
   await expect(page.getByText(/la connexion Google n’y marche pas/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Continuer avec Google' })).toBeHidden();
   await expect(page.getByLabel('Recevoir un lien par email')).toBeVisible();
