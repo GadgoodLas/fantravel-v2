@@ -3,8 +3,10 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, type AppConfig } from '../api';
 import { sendMagicLink, signInWithGoogle } from '../authClient';
 import { useI18n } from '../i18n';
+import { isInAppBrowser } from '../lib/inApp';
 
 export function LoginOptions() {
+  const inApp = isInAppBrowser();
   const { t } = useI18n();
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [email, setEmail] = useState('');
@@ -26,8 +28,10 @@ export function LoginOptions() {
 
   return (
     <div className="flex flex-col gap-3">
+      {inApp && <p className="rounded-xl border border-sky/40 bg-sky/10 p-3 text-sm">{t('auth.inApp')}</p>}
       <button
         type="button"
+        hidden={inApp && Boolean(config?.auth.magicLink)}
         onClick={() => signInWithGoogle()}
         className="flex h-13 w-full items-center justify-center gap-3 rounded-full bg-white text-base font-semibold text-night active:bg-slate-200"
       >

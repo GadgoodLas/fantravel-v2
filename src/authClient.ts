@@ -8,7 +8,31 @@ export const authClient = createAuthClient({
 });
 
 export function signInWithGoogle() {
-  return authClient.signIn.social({ provider: 'google', callbackURL: window.location.origin });
+  return authClient.signIn.social({ provider: 'google', callbackURL: returnURL() });
+}
+
+function stored(key: string): string | null {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(key) ?? 'null') as unknown;
+    return typeof value === 'string' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+// Adresse de retour après la connexion. Le lien de l'email s'ouvre souvent dans un autre navigateur
+// que celui de la visite (appli Facebook → Safari/Chrome) : on y emporte la langue, le club choisi
+// et la source de la visite, pour retrouver le même club et compter la recrue au bon endroit.
+function returnURL(): string {
+  const params = new URLSearchParams({ lang: currentLang() });
+  const clubId = stored('ft.clubId');
+  const src = stored('ft.firstSrc');
+  if (src) params.set('src', src);
+  if (clubId) {
+    params.set('tab', 'match');
+    return `${window.location.origin}/c/${clubId}?${params.toString()}`;
+  }
+  return `${window.location.origin}/?${params.toString()}`;
 }
 
 // La langue de l'app voyage dans l'adresse de retour : l'email de connexion est écrit dans cette langue,
@@ -22,5 +46,5 @@ function currentLang(): string {
 }
 
 export function sendMagicLink(email: string) {
-  return authClient.signIn.magicLink({ email, callbackURL: `${window.location.origin}/?lang=${encodeURIComponent(currentLang())}` });
+  return authClient.signIn.magicLink({ email, callbackURL: returnURL() });
 }

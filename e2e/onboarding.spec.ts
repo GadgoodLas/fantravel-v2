@@ -1,6 +1,6 @@
 // Premier lancement : choisir son club, se connecter par lien magique, arriver sur l'app.
 import { expect, test } from '@playwright/test';
-import { AWAY_CLUB, HOME_CLUB, reset } from './helpers';
+import { AWAY_CLUB, CONTEXT, HOME_CLUB, reset } from './helpers';
 
 test.beforeEach(async ({ request }) => {
   await reset(request);
@@ -76,4 +76,20 @@ test('donner son avis depuis le profil, même sans compte', async ({ page }) => 
   // « Envoyer » exactement : sans compte, le profil affiche aussi « Envoyer le lien » (connexion).
   await page.getByRole('button', { name: 'Envoyer', exact: true }).click();
   await expect(page.getByText(/Ton avis est bien arrivé/)).toBeVisible();
+});
+
+test('dans l’appli Facebook : pas de bouton Google, l’email est proposé', async ({ browser }) => {
+  const context = await browser.newContext({
+    ...CONTEXT,
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148 [FBAN/FBIOS;FBAV/450.0.0]',
+  });
+  const page = await context.newPage();
+  await page.goto('/');
+  await page.getByRole('searchbox', { name: 'Rechercher un club' }).fill('Olympique');
+  await page.getByRole('button', { name: HOME_CLUB }).click();
+  await page.getByRole('button', { name: 'Continuer' }).click();
+  await expect(page.getByText(/la connexion Google n’y marche pas/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continuer avec Google' })).toBeHidden();
+  await expect(page.getByLabel('Recevoir un lien par email')).toBeVisible();
+  await context.close();
 });
