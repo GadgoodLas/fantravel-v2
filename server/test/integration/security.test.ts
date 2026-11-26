@@ -1,5 +1,7 @@
 // En-têtes de sécurité sur les réponses de l'API et des pages.
+import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
+import { db } from '../../src/db/client';
 import { asUser } from './fixtures';
 
 describe('en-têtes de sécurité (intégration)', () => {
@@ -15,5 +17,11 @@ describe('en-têtes de sécurité (intégration)', () => {
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(res.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
     expect(res.headers['x-powered-by']).toBeUndefined();
+  });
+
+  it('RLS activée sur toutes les tables du schéma public (fermées à l’API publique de Supabase)', async () => {
+    const res = await db.execute(sql`select c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity order by 1`);
+    expect(res.rows.map((r) => r.name)).toEqual([]);
   });
 });
