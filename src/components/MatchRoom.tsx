@@ -1,10 +1,11 @@
 // Onglet « Match » : présence, point de rendez-vous, présents et salon en direct.
 // Réservé aux membres du club ; les autres voient le match et le nombre de présents.
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { api, ApiError, type MatchAlert, type Attendee, type AttendanceStatus, type ChatMessage, type MatchRoom as Room, type Meetup, type NextMatch } from '../api';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { api, ApiError, type MatchAlert, type Attendee, type AttendanceStatus, type Guest, type Presence, type ChatMessage, type MatchRoom as Room, type Meetup, type NextMatch } from '../api';
 import { useI18n, dateLocale } from '../i18n';
 import { describeError } from '../lib/errors';
 import { getSocket } from '../lib/socket';
+import { forgetGuestToken } from '../lib/guest';
 import { keepOffline, offlineSavedAt, offlineSupported } from '../lib/offline';
 import { Avatar } from './Avatar';
 import { MatchCard } from './MatchCard';
@@ -13,6 +14,7 @@ import { StoryShare } from './StoryShare';
 import { MatchDay } from './MatchDay';
 import { ModeratorCall } from './ModeratorCall';
 import { NotifyCard } from './NotifyCard';
+import { GuestGoing } from './GuestGoing';
 
 const MESSAGE_MAX = 300;
 
@@ -55,6 +57,9 @@ export function MatchRoom({ clubId, clubName, next, refreshKey, onRequestLogin, 
   const going = room?.goingCount ?? 0;
   const goingText = going === 0 ? t('room.going.zero') : going === 1 ? t('room.going.one') : t('room.going.many', { n: going });
 
+  // Toujours après « J'y vais » : un nouveau venu dit d'abord qu'il vient.
+  const call = callModerator && room && room.meetups.length === 0 ? <ModeratorCall clubName={callModerator} onBecome={onBecomeModerator} /> : null;
+
   return (
     <div className="flex flex-col gap-5">
       <MatchCard match={next} />
@@ -69,8 +74,17 @@ export function MatchRoom({ clubId, clubName, next, refreshKey, onRequestLogin, 
         />
       )}
       <p className="-mt-2 text-center text-sm text-muted">{goingText}</p>
-      {callModerator && room && room.meetups.length === 0 && <ModeratorCall clubName={callModerator} onBecome={onBecomeModerator} />}
       {error && <p className="text-center text-sm text-danger">{error}</p>}
+
+      {room && !room.viewer.signedIn && matchId && (
+        <GuestGoing
+          key={`${matchId}:${clubId}`}
+          room={room}
+          matchId={matchId}
+          clubId={clubId}
+          onChange={({ goingCount, guest }) => setRoom((r) => (r ? { ...r, goingCount, viewer: { ...r.viewer, guest } } : r))}
+        />
+      )}
 
       {room && !room.viewer.isMember && (
         <div className="rounded-2xl border border-line p-5 text-center">
@@ -82,9 +96,10 @@ export function MatchRoom({ clubId, clubName, next, refreshKey, onRequestLogin, 
           )}
         </div>
       )}
+      {room && !room.viewer.isMember && call}
 
       {room && room.viewer.isMember && matchId && (
-        <MemberRoom key={`${matchId}:${clubId}`} room={room} matchId={matchId} clubId={clubId} setRoom={setRoom} match={next} clubName={clubName} />
+        <MemberRoom key={`${matchId}:${clubId}`} room={room} matchId={matchId} clubId={clubId} setRoom={setRoom} match={next} clubName={clubName} call={call} />
       )}
     </div>
   );
@@ -182,7 +197,7 @@ interface MemberRoomProps {
   setRoom: (update: (room: Room | null) => Room | null) => void;
 }
 
-function MemberRoom({ room, matchId, clubId, setRoom, match, clubName }: MemberRoomProps & { match: NextMatch; clubName: string }) {
+function MemberRoom({ room, matchId, clubId, setRoom, match, clubName, call }: MemberRoomProps & { match: NextMatch; clubName: string; call: ReactNode }) {
   const [connected, setConnected] = useState(true);
 
   // Tu y vas et le match est dans moins de 36 h : on garde tout pour le hors-ligne
@@ -203,7 +218,7 @@ function MemberRoom({ room, matchId, clubId, setRoom, match, clubName }: MemberR
 
     const onMessage = (m: ChatMessage) =>
       setRoom((r) => (r && !r.messages.some((x) => x.id === m.id) ? { ...r, messages: [...r.messages, m] } : r));
-    const onAttendance = (list: Attendee[]) => setRoom((r) => (r ? { ...r, attendees: list, goingCount: list.length } : r));
+    const onPresence = (state: Presence) => setRoom((r) => (r ? { ...r, ...state } : r));
     const onMeetups = () => {
       api
         .meetups(matchId, clubId)
@@ -224,7 +239,7 @@ function MemberRoom({ room, matchId, clubId, setRoom, match, clubName }: MemberR
     socket.on('disconnect', onDisconnect);
     socket.on('message:new', onMessage);
     socket.on('message:delete', onDelete);
-    socket.on('attendance:update', onAttendance);
+    socket.on('presence:update', onPresence);
     socket.on('meetup:update', onMeetups);
     socket.on('alerts:update', onAlerts);
     if (socket.connected) join();
@@ -236,7 +251,7 @@ function MemberRoom({ room, matchId, clubId, setRoom, match, clubName }: MemberR
       socket.off('disconnect', onDisconnect);
       socket.off('message:new', onMessage);
       socket.off('message:delete', onDelete);
-      socket.off('attendance:update', onAttendance);
+      socket.off('presence:update', onPresence);
       socket.off('meetup:update', onMeetups);
       socket.off('alerts:update', onAlerts);
     };
@@ -247,8 +262,17 @@ function MemberRoom({ room, matchId, clubId, setRoom, match, clubName }: MemberR
       <AttendanceButtons room={room} matchId={matchId} clubId={clubId} setRoom={setRoom} />
       {room.viewer.attendance !== null && <StoryShare match={match} clubId={clubId} clubName={clubName} />}
       <NotifyCard />
+      {call}
       <Meetups room={room} matchId={matchId} clubId={clubId} setRoom={setRoom} />
-      <Attendees attendees={room.attendees} />
+      <Attendees
+        attendees={room.attendees}
+        guests={room.guests ?? []}
+        onRemoveGuest={
+          room.viewer.isModerator
+            ? (id) => api.removeGuest(matchId, clubId, id).then((state) => setRoom((r) => (r ? { ...r, ...state } : r)))
+            : null
+        }
+      />
       <Chat messages={room.messages} viewerId={room.viewer.userId} isModerator={room.viewer.isModerator} matchId={matchId} clubId={clubId} connected={connected} setRoom={setRoom} />
     </>
   );
@@ -262,8 +286,10 @@ function AttendanceButtons({ room, matchId, clubId, setRoom }: MemberRoomProps) 
   async function set(status: AttendanceStatus | null) {
     setBusy(true);
     try {
-      const list = await api.setAttendance(matchId, clubId, status);
-      setRoom((r) => (r ? { ...r, attendees: list, goingCount: list.length, viewer: { ...r.viewer, attendance: status } } : r));
+      const state = await api.setAttendance(matchId, clubId, status);
+      // L'éventuelle présence « invité » de cet appareil vient d'être remplacée par le compte.
+      if (status) forgetGuestToken(matchId);
+      setRoom((r) => (r ? { ...r, ...state, viewer: { ...r.viewer, attendance: status } } : r));
     } catch (err) {
       window.alert(describeError(err, t));
     } finally {
@@ -500,14 +526,24 @@ function Meetups({ room, matchId, clubId, setRoom }: MemberRoomProps) {
 
 // ---------- Présents ----------
 
-function Attendees({ attendees }: { attendees: Attendee[] }) {
+function Attendees({ attendees, guests, onRemoveGuest }: { attendees: Attendee[]; guests: Guest[]; onRemoveGuest: ((id: string) => Promise<void>) | null }) {
   const { t } = useI18n();
+
+  async function remove(g: Guest) {
+    if (!onRemoveGuest || !window.confirm(t('guest.removeConfirm', { name: g.firstName }))) return;
+    try {
+      await onRemoveGuest(g.id);
+    } catch (err) {
+      window.alert(describeError(err, t));
+    }
+  }
+
   return (
     <section aria-labelledby="attendees-title">
       <h2 id="attendees-title" className="mb-2 text-sm font-semibold tracking-wide text-muted uppercase">
-        {t('attendees.title')} ({attendees.length})
+        {t('attendees.title')} ({attendees.length + guests.length})
       </h2>
-      {attendees.length === 0 ? (
+      {attendees.length + guests.length === 0 ? (
         <p className="text-sm text-muted">{t('attendees.none')}</p>
       ) : (
         <ul className="flex gap-3 overflow-x-auto pb-1">
@@ -522,6 +558,18 @@ function Attendees({ attendees }: { attendees: Attendee[] }) {
                 )}
               </span>
               <span className="w-full truncate text-xs">{a.user.name || '—'}</span>
+            </li>
+          ))}
+          {guests.map((g) => (
+            <li key={g.id} className="flex w-16 shrink-0 flex-col items-center gap-1 text-center">
+              <Avatar name={g.firstName} image={null} size={44} />
+              <span dir="auto" className="w-full truncate text-xs">{g.firstName}</span>
+              <span className="text-xs text-muted">{t('guest.tag')}</span>
+              {onRemoveGuest && (
+                <button type="button" onClick={() => remove(g)} aria-label={t('guest.remove', { name: g.firstName })} className="h-9 text-xs text-danger underline">
+                  {t('guest.removeShort')}
+                </button>
+              )}
             </li>
           ))}
         </ul>

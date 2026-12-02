@@ -26,6 +26,7 @@ const TABLES = [
   'meetup_vote',
   'meetup',
   'attendance',
+  'guest_attendance',
   'post_comment',
   'post_reaction',
   'post',

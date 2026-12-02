@@ -36,6 +36,7 @@ export const moderationActionEnum = pgEnum('moderation_action', [
   'meetup_deleted',
   'alert_posted',
   'alert_removed',
+  'guest_removed',
 ]);
 export const reportResolutionEnum = pgEnum('report_resolution', ['removed', 'dismissed']);
 export const attendanceStatusEnum = pgEnum('attendance_status', ['going', 'at_stadium']);
@@ -259,6 +260,24 @@ export const attendance = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.matchId] })],
 );
+
+// « J'y vais » sans compte : un prénom, sans email ni adresse IP. Effacé 30 jours après le match.
+export const guestAttendance = pgTable(
+  'guest_attendance',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    matchId: uuid('match_id').notNull().references(() => match.id),
+    clubId: uuid('club_id').notNull().references(() => club.id),
+    firstName: text('first_name').notNull(),
+    // Hachage du jeton gardé sur l'appareil (le jeton lui-même n'est jamais stocké).
+    tokenHash: text('token_hash').notNull().unique(),
+    source: text('source'),
+    // Retiré par un modérateur : la ligne reste pour que cet appareil ne puisse pas se réinscrire.
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('guest_attendance_match_club_idx').on(t.matchId, t.clubId)],
+).enableRLS();
 
 export const meetup = pgTable('meetup', {
   id: uuid('id').defaultRandom().primaryKey(),

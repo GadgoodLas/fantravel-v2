@@ -2,7 +2,7 @@
 import { Router } from 'express';
 import { and, count, countDistinct, desc, eq, gte, isNotNull, isNull, sql } from 'drizzle-orm';
 import { db } from '../db/client';
-import { attendance, club, clubMember, feedback, meetup, message, post, postComment, session, user, visitDaily, visitSource } from '../db/schema';
+import { attendance, club, clubMember, feedback, guestAttendance, meetup, message, post, postComment, session, user, visitDaily, visitSource } from '../db/schema';
 import { optionalSession } from '../middleware/requireAuth';
 import { cleanSource, recordArrival, recordMatchView, recordVisit } from '../services/audience';
 import { inBackground } from '../services/background';
@@ -48,7 +48,7 @@ adminStatsRouter.get('/', async (_req, res) => {
 
   const one = async <T extends { value: number }>(q: Promise<T[]>) => Number((await q)[0]?.value ?? 0);
 
-  const [users, members, followedClubs, posts, comments, messages, attendances, meetups, feedbacks, active7, active30] = await Promise.all([
+  const [users, members, followedClubs, posts, comments, messages, accountAttendances, guestAttendances, meetups, feedbacks, active7, active30] = await Promise.all([
     one(db.select({ value: count() }).from(user)),
     one(db.select({ value: count() }).from(clubMember)),
     one(db.select({ value: countDistinct(clubMember.clubId) }).from(clubMember)),
@@ -56,6 +56,7 @@ adminStatsRouter.get('/', async (_req, res) => {
     one(db.select({ value: count() }).from(postComment).where(isNull(postComment.deletedAt))),
     one(db.select({ value: count() }).from(message).where(isNull(message.deletedAt))),
     one(db.select({ value: count() }).from(attendance)),
+    one(db.select({ value: count() }).from(guestAttendance).where(isNull(guestAttendance.removedAt))),
     one(db.select({ value: count() }).from(meetup)),
     one(db.select({ value: count() }).from(feedback)),
     // Actif = session utilisée sur la période (prolongée au plus une fois par jour).
@@ -103,8 +104,15 @@ adminStatsRouter.get('/', async (_req, res) => {
     .leftJoin(attendance, eq(attendance.userId, user.id))
     .where(and(isNotNull(user.source), gte(user.createdAt, since)))
     .groupBy(user.source);
+  // Invités (sans compte). Un invité devenu supporter avec compte n'est plus ici : jamais compté deux fois.
+  const guests = await db
+    .select({ source: guestAttendance.source, value: count() })
+    .from(guestAttendance)
+    .where(and(isNotNull(guestAttendance.source), isNull(guestAttendance.removedAt), gte(guestAttendance.createdAt, since)))
+    .groupBy(guestAttendance.source);
+  const guestsBySource = new Map(guests.map((g) => [g.source as string, Number(g.value)]));
   const recruitsBySource = new Map(recruits.map((r) => [r.source as string, r]));
-  const sourceNames = [...new Set([...sources.map((s) => s.source), ...recruits.map((r) => r.source as string)])];
+  const sourceNames = [...new Set([...sources.map((s) => s.source), ...recruits.map((r) => r.source as string), ...guestsBySource.keys()])];
 
   const byDay = <T extends { day: string }>(rows: T[]) => new Map(rows.map((r) => [r.day, r]));
   const s = byDay(signups);
@@ -112,7 +120,7 @@ adminStatsRouter.get('/', async (_req, res) => {
   const v = byDay(visits);
 
   res.json({
-    totals: { users, members, followedClubs, posts, comments, messages, attendances, meetups, feedbacks, active7, active30 },
+    totals: { users, members, followedClubs, posts, comments, messages, attendances: accountAttendances + guestAttendances, meetups, feedbacks, active7, active30 },
     daily: days.map((day) => ({
       day,
       visitors: v.get(day)?.visitors ?? 0,
@@ -127,6 +135,7 @@ adminStatsRouter.get('/', async (_req, res) => {
         source: name,
         arrivals: Number(sources.find((s) => s.source === name)?.arrivals ?? 0),
         matchViews: Number(sources.find((s) => s.source === name)?.matchViews ?? 0),
+        guests: guestsBySource.get(name) ?? 0,
         accounts: Number(recruitsBySource.get(name)?.accounts ?? 0),
         going: Number(recruitsBySource.get(name)?.going ?? 0),
       }))

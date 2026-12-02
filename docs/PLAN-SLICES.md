@@ -58,6 +58,8 @@ Une visite n'est pas une personne : le même visiteur peut compter plusieurs foi
 
 ## S1 — Arriver directement sur le match (F1)
 
+**En ligne le 2 décembre 2026** (`66a262a`), avec le compteur anonyme « Match vu » par source.
+
 Constat : même avec un lien de campagne, il faut passer « compte » puis « notifications » avant de voir le match.
 
 - `deepLink.ts` : un nouveau venu par `/m/…` ou `/c/…` va directement à l'app (`ft.onboarding = done`).
@@ -70,6 +72,9 @@ Constat : même avec un lien de campagne, il faut passer « compte » puis « no
 **Chiffre** : visites → comptes par source (ne doit pas baisser).
 
 ## S2 — « J'y vais » sans compte (F1)
+
+**Développée le 2 décembre 2026.** Le prénom n'entre pas au journal de modération (gardé 12 mois).
+Un invité qui répond ensuite avec son compte, sur le même appareil, n'est compté qu'une fois : S3 complète ce rattachement.
 
 - Table `guest_attendance` : match, club, prénom (2 à 30 caractères), empreinte du jeton, source, date. Pas d'email, pas d'IP.
 - Le jeton aléatoire reste sur l'appareil ; seul son hachage est en base. Pas de nouveau cookie.

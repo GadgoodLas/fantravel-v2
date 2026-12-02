@@ -359,6 +359,7 @@ const ACTION_KEYS = {
   meetup_deleted: 'admin.action.meetup_deleted',
   alert_posted: 'admin.action.alert_posted',
   alert_removed: 'admin.action.alert_removed',
+  guest_removed: 'admin.action.guest_removed',
 } as const;
 
 function ModeratorsList() {
@@ -547,12 +548,13 @@ function StatsPanel() {
         <p className="mb-2 text-xs text-muted">{t('stats.sourcesHint')}</p>
         {stats.sources.length === 0 && <p className="text-sm text-muted">—</p>}
         {stats.sources.length > 0 && (
-          <table className="w-full text-sm">
+          <table className="w-full text-sm [&_td]:align-top [&_td]:ps-1 [&_th]:ps-1">
             <thead>
               <tr className="text-xs text-muted">
                 <th className="text-start font-normal">{t('stats.source')}</th>
                 <th className="text-end font-normal">{t('stats.sourceVisits')}</th>
                 <th className="text-end font-normal">{t('stats.sourceMatch')}</th>
+                <th className="text-end font-normal">{t('stats.sourceGuests')}</th>
                 <th className="text-end font-normal">{t('stats.sourceAccounts')}</th>
                 <th className="text-end font-normal">{t('stats.sourceGoing')}</th>
               </tr>
@@ -560,9 +562,10 @@ function StatsPanel() {
             <tbody>
               {stats.sources.map((s) => (
                 <tr key={s.source}>
-                  <td className="max-w-0 truncate py-0.5 font-mono">{s.source}</td>
+                  <td className="max-w-0 min-w-16 break-all py-0.5 font-mono text-xs">{s.source}</td>
                   <td className="text-end tabular-nums">{s.arrivals}</td>
                   <td className="text-end tabular-nums">{s.matchViews}</td>
+                  <td className="text-end tabular-nums">{s.guests}</td>
                   <td className="text-end tabular-nums">{s.accounts}</td>
                   <td className="text-end tabular-nums">{s.going}</td>
                 </tr>

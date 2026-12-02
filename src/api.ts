@@ -1,6 +1,8 @@
 // Client HTTP : l'app ne parle qu'à notre serveur, jamais à l'API foot.
 // Les cookies de session partent automatiquement (même origine via le proxy Vite).
 
+import { guestToken } from './lib/guest';
+
 export interface ClubSummary {
   id: string;
   name: string;
@@ -85,6 +87,23 @@ export interface Attendee {
   user: Author;
 }
 
+// Supporter venu sans compte : prénom seul.
+export interface Guest {
+  id: string;
+  firstName: string;
+}
+
+export interface Presence {
+  attendees: Attendee[];
+  guests: Guest[];
+  goingCount: number;
+}
+
+export interface GuestPresence {
+  goingCount: number;
+  guest: { firstName: string } | null;
+}
+
 export interface Meetup {
   id: string;
   placeName: string;
@@ -138,8 +157,10 @@ export interface MatchRoom {
   match: { id: string; kickoffAt: string; isMatchDay: boolean };
   goingCount: number;
   alerts: MatchAlert[];
-  viewer: { userId: string | null; signedIn: boolean; isMember: boolean; isModerator: boolean; attendance: AttendanceStatus | null };
+  viewer: { userId: string | null; signedIn: boolean; isMember: boolean; isModerator: boolean; attendance: AttendanceStatus | null; guest?: { firstName: string } | null };
   attendees: Attendee[];
+  // Absent d'un salon gardé hors-ligne avant cette version.
+  guests?: Guest[];
   meetups: Meetup[];
   messages: ChatMessage[];
 }
@@ -215,7 +236,8 @@ export type ModerationAction =
   | 'meetup_updated'
   | 'meetup_deleted'
   | 'alert_posted'
-  | 'alert_removed';
+  | 'alert_removed'
+  | 'guest_removed';
 
 export interface ModeratorSummary {
   user: { id: string; name: string; email: string; image: string | null };
@@ -252,7 +274,7 @@ export interface AdminStats {
   };
   daily: { day: string; visitors: number; signedInVisitors: number; pageviews: number; signups: number; posts: number }[];
   topClubs: { id: string; name: string; logoUrl: string | null; members: number }[];
-  sources: { source: string; arrivals: number; matchViews: number; accounts: number; going: number }[];
+  sources: { source: string; arrivals: number; matchViews: number; guests: number; accounts: number; going: number }[];
 }
 
 export interface AppConfig {
@@ -285,8 +307,8 @@ async function safeFetch(url: string, init?: RequestInit): Promise<Response> {
   }
 }
 
-async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
-  const res = await send(method, url, body);
+async function request<T>(method: string, url: string, body?: unknown, guest?: string | null): Promise<T> {
+  const res = await send(method, url, body, guest);
   return res.json() as Promise<T>;
 }
 
@@ -305,10 +327,13 @@ async function sendImage<T>(url: string, image: Blob): Promise<T> {
   return (await res.json()) as T;
 }
 
-async function send(method: string, url: string, body?: unknown): Promise<Response> {
+async function send(method: string, url: string, body?: unknown, guest?: string | null): Promise<Response> {
   const res = await safeFetch(url, {
     method,
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    headers: {
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...(guest ? { 'X-Guest-Token': guest } : {}),
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {
@@ -345,11 +370,17 @@ export const api = {
   setReaction: (postId: string, on: boolean) => requestEmpty(on ? 'PUT' : 'DELETE', `/api/posts/${postId}/reaction`),
   comments: (postId: string) => request<PostComment[]>('GET', `/api/posts/${postId}/comments`),
   addComment: (postId: string, body: string) => request<PostComment>('POST', `/api/posts/${postId}/comments`, { body }),
-  room: (matchId: string, clubId: string) => request<MatchRoom>('GET', `/api/matches/${matchId}/room?clubId=${clubId}`),
+  room: (matchId: string, clubId: string) => request<MatchRoom>('GET', `/api/matches/${matchId}/room?clubId=${clubId}`, undefined, guestToken(matchId)),
   setAttendance: (matchId: string, clubId: string, status: AttendanceStatus | null) =>
     status
-      ? request<Attendee[]>('PUT', `/api/matches/${matchId}/attendance`, { clubId, status })
-      : request<Attendee[]>('DELETE', `/api/matches/${matchId}/attendance`, { clubId }),
+      ? request<Presence>('PUT', `/api/matches/${matchId}/attendance`, { clubId, status }, guestToken(matchId))
+      : request<Presence>('DELETE', `/api/matches/${matchId}/attendance`, { clubId }),
+  guestGoing: (matchId: string, clubId: string, firstName: string, source: string | null, token: string) =>
+    request<GuestPresence>('PUT', `/api/matches/${matchId}/guest-attendance`, { clubId, firstName, source }, token),
+  guestCancel: (matchId: string, clubId: string, token: string) =>
+    request<GuestPresence>('DELETE', `/api/matches/${matchId}/guest-attendance`, { clubId }, token),
+  removeGuest: (matchId: string, clubId: string, guestId: string) =>
+    request<Presence>('DELETE', `/api/matches/${matchId}/guests/${guestId}?clubId=${clubId}`),
   meetups: (matchId: string, clubId: string) => request<Meetup[]>('GET', `/api/matches/${matchId}/meetups?clubId=${clubId}`),
   createMeetup: (matchId: string, clubId: string, placeName: string, meetAt: string) =>
     request<Meetup[]>('POST', `/api/matches/${matchId}/meetups`, { clubId, placeName, meetAt }),
