@@ -94,9 +94,13 @@ describe('conversion par source (intégration)', () => {
     await asUser(second).patch('/api/me').send({ source: 'ca' });
     await asUser(homeFan).put(`/api/matches/${matchId}/attendance`).send({ clubId: home, status: 'going' });
     await asUser(null).post('/api/v').set('User-Agent', PHONE).send({ src: 'ca' });
+    await asUser(null).post('/api/v/match').set('User-Agent', PHONE).send({ src: 'ca' });
+    // Robot ou source mal formée : pas comptés.
+    await asUser(null).post('/api/v/match').set('User-Agent', 'Googlebot/2.1').send({ src: 'ca' });
+    expect((await asUser(null).post('/api/v/match').set('User-Agent', PHONE).send({ src: '<script>' })).status).toBe(204);
     await flushBackground();
 
     const res = await asUser(boss).get('/api/admin/stats');
-    expect(res.body.sources).toContainEqual({ source: 'ca', arrivals: 1, accounts: 2, going: 1 });
+    expect(res.body.sources).toContainEqual({ source: 'ca', arrivals: 1, matchViews: 1, accounts: 2, going: 1 });
   });
 });

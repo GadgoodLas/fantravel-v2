@@ -252,7 +252,7 @@ export interface AdminStats {
   };
   daily: { day: string; visitors: number; signedInVisitors: number; pageviews: number; signups: number; posts: number }[];
   topClubs: { id: string; name: string; logoUrl: string | null; members: number }[];
-  sources: { source: string; arrivals: number; accounts: number; going: number }[];
+  sources: { source: string; arrivals: number; matchViews: number; accounts: number; going: number }[];
 }
 
 export interface AppConfig {

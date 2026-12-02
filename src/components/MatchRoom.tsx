@@ -12,6 +12,7 @@ import { ReportButton } from './ReportButton';
 import { StoryShare } from './StoryShare';
 import { MatchDay } from './MatchDay';
 import { ModeratorCall } from './ModeratorCall';
+import { NotifyCard } from './NotifyCard';
 
 const MESSAGE_MAX = 300;
 
@@ -245,6 +246,7 @@ function MemberRoom({ room, matchId, clubId, setRoom, match, clubName }: MemberR
     <>
       <AttendanceButtons room={room} matchId={matchId} clubId={clubId} setRoom={setRoom} />
       {room.viewer.attendance !== null && <StoryShare match={match} clubId={clubId} clubName={clubName} />}
+      <NotifyCard />
       <Meetups room={room} matchId={matchId} clubId={clubId} setRoom={setRoom} />
       <Attendees attendees={room.attendees} />
       <Chat messages={room.messages} viewerId={room.viewer.userId} isModerator={room.viewer.isModerator} matchId={matchId} clubId={clubId} connected={connected} setRoom={setRoom} />

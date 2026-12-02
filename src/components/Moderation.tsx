@@ -552,6 +552,7 @@ function StatsPanel() {
               <tr className="text-xs text-muted">
                 <th className="text-start font-normal">{t('stats.source')}</th>
                 <th className="text-end font-normal">{t('stats.sourceVisits')}</th>
+                <th className="text-end font-normal">{t('stats.sourceMatch')}</th>
                 <th className="text-end font-normal">{t('stats.sourceAccounts')}</th>
                 <th className="text-end font-normal">{t('stats.sourceGoing')}</th>
               </tr>
@@ -561,6 +562,7 @@ function StatsPanel() {
                 <tr key={s.source}>
                   <td className="max-w-0 truncate py-0.5 font-mono">{s.source}</td>
                   <td className="text-end tabular-nums">{s.arrivals}</td>
+                  <td className="text-end tabular-nums">{s.matchViews}</td>
                   <td className="text-end tabular-nums">{s.accounts}</td>
                   <td className="text-end tabular-nums">{s.going}</td>
                 </tr>

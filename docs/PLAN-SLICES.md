@@ -45,13 +45,16 @@ Pour livrer F1 plus vite, S1 et S2 peuvent partir la même semaine.
 - [x] Dépôt à jour sur `85c25a1`.
 - [x] Types, migrations et compilation sans erreur ; 53 tests unitaires, 70 d'intégration, 21 de bout en bout réussis.
 - [x] Audit de sécurité : failles graves corrigées (`engine.io` 6.6.13, `socket.io-adapter` 2.5.9, `ws` forcé en 8.23 par `overrides`, à retirer quand `engine.io-client` l'acceptera) ; 4 alertes modérées restent (outils de migration).
-- [ ] Chiffres par source (Profil → Admin → Stats), à compléter :
+- [x] Chiffres par source, relevés le 2 décembre 2026 (30 derniers jours, `ca-test` exclu) :
 
-| Source | Visites | Comptes | « J'y vais » |
-|---|---|---|---|
-| ca | | | |
-| celtic | | | |
-| psv | | | |
+| Campagne | Sources | Visites | Comptes | « J'y vais » |
+|---|---|---|---|---|
+| ca | ca-boost 369, ca-fb 11 | 380 | 1 | 1 |
+| celtic | celtic-fb 7, celtic-ig 6 | 13 | 0 | 0 |
+| psv | psv 3 | 3 | 0 | 0 |
+| **Total** | | **396** | **1 (0,25 %)** | **1 (0,25 %)** |
+
+Une visite n'est pas une personne : le même visiteur peut compter plusieurs fois.
 
 ## S1 — Arriver directement sur le match (F1)
 

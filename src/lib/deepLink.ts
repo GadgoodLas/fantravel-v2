@@ -1,5 +1,5 @@
 // Liens partagés, lus une fois à l'ouverture de l'app (avant le premier affichage) :
-//   /m/<match>?c=<club>  → un déplacement : club choisi (si aucun), onglet Déplacement ;
+//   /m/<match>?c=<club>  → un déplacement : club choisi (si aucun), onglet Déplacement, sans passer par l'onboarding ;
 //   /c/<club>            → une invitation : club choisi (si aucun), onglet Mon club (?tab=match : onglet Match) ;
 //   ?src=<source>        → d'où vient la visite (vidéo, flyer, partage…), comptée anonymement.
 // Un club déjà choisi n'est jamais remplacé en silence. L'adresse est ensuite nettoyée (« / »).
@@ -28,6 +28,7 @@ export function applyDeepLink(): void {
   if (src) {
     try {
       window.sessionStorage.setItem('ft.src', src);
+      window.sessionStorage.setItem('ft.matchSrc', src);
     } catch {
       // ignoré
     }
@@ -43,10 +44,13 @@ export function applyDeepLink(): void {
   const clubLink = url.pathname.match(/^\/c\/([^/]+)\/?$/);
   const clubId = matchLink ? url.searchParams.get('c') : clubLink ? clubLink[1] : null;
 
-  if (clubId && UUID.test(clubId) && !read('ft.clubId')) {
-    write('ft.clubId', clubId);
-    // Nouveau venu : on passe le choix du club, il arrive sur « rejoins les supporters ».
-    if (read('ft.onboarding') !== 'done') write('ft.onboarding', 'account');
+  if (clubId && UUID.test(clubId)) {
+    const newcomer = !read('ft.clubId');
+    if (newcomer) write('ft.clubId', clubId);
+    // Nouveau venu, ou arrêté en cours d'onboarding : le lien ouvre l'app tout de suite (compte et
+    // notifications sont proposés plus tard). Le retour d'un lien de connexion (?lang=…) dans le même
+    // navigateur, lui, reprend l'onboarding là où il en était.
+    if (newcomer || !lang) write('ft.onboarding', 'done');
   }
   if (matchLink) write('ft.tab', 'trip');
   if (clubLink) write('ft.tab', url.searchParams.get('tab') === 'match' ? 'match' : 'club');
@@ -60,15 +64,23 @@ export function firstSource(): string | null {
   return typeof src === 'string' ? src : null;
 }
 
-// Source de la visite, à transmettre une seule fois.
-export function takeSource(): string | null {
+function takeOnce(key: string): string | null {
   try {
-    const src = window.sessionStorage.getItem('ft.src');
-    if (src) window.sessionStorage.removeItem('ft.src');
-    return src;
+    const value = window.sessionStorage.getItem(key);
+    if (value) window.sessionStorage.removeItem(key);
+    return value;
   } catch {
     return null;
   }
+}
+
+// Source de la visite, à transmettre une seule fois (arrivée), puis une fois quand le match s'affiche.
+export function takeSource(): string | null {
+  return takeOnce('ft.src');
+}
+
+export function takeMatchSource(): string | null {
+  return takeOnce('ft.matchSrc');
 }
 
 // Liens à partager (avec leur source, pour savoir ce qui marche).

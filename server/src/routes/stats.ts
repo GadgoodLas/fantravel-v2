@@ -4,7 +4,7 @@ import { and, count, countDistinct, desc, eq, gte, isNotNull, isNull, sql } from
 import { db } from '../db/client';
 import { attendance, club, clubMember, feedback, meetup, message, post, postComment, session, user, visitDaily, visitSource } from '../db/schema';
 import { optionalSession } from '../middleware/requireAuth';
-import { cleanSource, recordArrival, recordVisit } from '../services/audience';
+import { cleanSource, recordArrival, recordMatchView, recordVisit } from '../services/audience';
 import { inBackground } from '../services/background';
 
 export const visitRouter = Router();
@@ -20,6 +20,14 @@ visitRouter.post('/', async (req, res) => {
     await recordVisit({ ip, userAgent, signedIn });
     if (source) await recordArrival(source, userAgent);
   });
+});
+
+// POST /api/v/match { src } — le match s'est affiché (visite venue d'un lien suivi).
+visitRouter.post('/match', (req, res) => {
+  res.status(204).end();
+  const userAgent = String(req.headers['user-agent'] ?? '').slice(0, 300);
+  const source = cleanSource((req.body ?? {}).src);
+  if (source) inBackground('Mesure d’audience', () => recordMatchView(source, userAgent));
 });
 
 const DAY = 86_400_000;
@@ -76,7 +84,7 @@ adminStatsRouter.get('/', async (_req, res) => {
     .limit(10);
 
   const sources = await db
-    .select({ source: visitSource.source, arrivals: sql<number>`sum(${visitSource.arrivals})::int` })
+    .select({ source: visitSource.source, arrivals: sql<number>`sum(${visitSource.arrivals})::int`, matchViews: sql<number>`sum(${visitSource.matchViews})::int` })
     .from(visitSource)
     .where(gte(visitSource.day, days[0]))
     .groupBy(visitSource.source)
@@ -118,6 +126,7 @@ adminStatsRouter.get('/', async (_req, res) => {
       .map((name) => ({
         source: name,
         arrivals: Number(sources.find((s) => s.source === name)?.arrivals ?? 0),
+        matchViews: Number(sources.find((s) => s.source === name)?.matchViews ?? 0),
         accounts: Number(recruitsBySource.get(name)?.accounts ?? 0),
         going: Number(recruitsBySource.get(name)?.going ?? 0),
       }))

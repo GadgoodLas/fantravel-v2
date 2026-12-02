@@ -57,6 +57,15 @@ export function cleanSource(raw: unknown): string | null {
   return /^[a-z0-9][a-z0-9_-]{0,29}$/.test(s) ? s : null;
 }
 
+// Le match s'est affiché pendant une visite venue d'un lien suivi (une fois par visite).
+export async function recordMatchView(source: string, userAgent: string, now = new Date()): Promise<void> {
+  if (isBot(userAgent)) return;
+  await db
+    .insert(visitSource)
+    .values({ day: dayOf(now), source, matchViews: 1 })
+    .onConflictDoUpdate({ target: [visitSource.day, visitSource.source], set: { matchViews: sql`${visitSource.matchViews} + 1` } });
+}
+
 // Une arrivée par un lien suivi (l'app ne l'envoie qu'une fois par visite).
 export async function recordArrival(source: string, userAgent: string, now = new Date()): Promise<void> {
   if (isBot(userAgent)) return;

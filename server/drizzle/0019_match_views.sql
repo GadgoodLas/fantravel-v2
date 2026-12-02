@@ -1,0 +1,1 @@
+ALTER TABLE "visit_source" ADD COLUMN "match_views" integer DEFAULT 0 NOT NULL;

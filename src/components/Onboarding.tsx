@@ -5,6 +5,7 @@ import { api, type ClubDetail, type ClubSummary } from '../api';
 import { enablePush } from '../lib/push';
 import { countPageView } from '../lib/audience';
 import { useI18n } from '../i18n';
+import { useStoredState } from '../lib/storage';
 import { ClubLogo } from './ClubLogo';
 import { ClubPicker } from './ClubPicker';
 import { LoginOptions } from './LoginOptions';
@@ -118,6 +119,8 @@ function AccountStep({ clubId, onBack, onSkip }: { clubId: string; onBack: () =>
 function NotificationsStep({ signedIn, onDone }: { signedIn: boolean; onDone: () => void }) {
   const { t } = useI18n();
   const supported = typeof window !== 'undefined' && 'Notification' in window;
+  // Déjà répondu ici : l'onglet Match ne le redemande pas.
+  const [, setLater] = useStoredState('ft.notifLater', false);
   const [denied, setDenied] = useState(supported && Notification.permission === 'denied');
 
   async function allow() {
@@ -147,7 +150,14 @@ function NotificationsStep({ signedIn, onDone }: { signedIn: boolean; onDone: ()
             {t('onb.notif.allow')}
           </button>
         )}
-        <button type="button" onClick={onDone} className="h-12 text-base text-muted">
+        <button
+          type="button"
+          onClick={() => {
+            if (supported && !denied) setLater(true);
+            onDone();
+          }}
+          className="h-12 text-base text-muted"
+        >
           {supported && !denied ? t('common.later') : t('common.continue')}
         </button>
       </div>

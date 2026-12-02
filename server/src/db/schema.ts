@@ -470,6 +470,8 @@ export const visitSource = pgTable(
     day: text('day').notNull(),
     source: text('source').notNull(),
     arrivals: integer('arrivals').notNull().default(0),
+    // Visites où la carte du match s'est affichée (les autres sont parties avant).
+    matchViews: integer('match_views').notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.day, t.source] })],
 );

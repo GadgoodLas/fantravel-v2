@@ -1,7 +1,7 @@
 // L'app après l'onboarding : en-tête, 3 onglets, barre du bas.
 import { useEffect, useState, type ReactNode } from 'react';
 import { getSocket } from '../lib/socket';
-import { countPageView } from '../lib/audience';
+import { countMatchView, countPageView } from '../lib/audience';
 import { clubInviteUrl } from '../lib/deepLink';
 import { ShareButton } from './ShareButton';
 import { ModeratorCall } from './ModeratorCall';
@@ -72,6 +72,10 @@ export function MainTabs({ clubId, adminView, onAdminView, me, signedIn, onChang
   // et par une vérification légère chaque minute (lecture en base, sans coût d'API).
   const nextId = next?.id ?? null;
   const kickoffAt = next?.kickoffAt ?? null;
+  // La carte du match est affichée (tous les onglets la montrent).
+  useEffect(() => {
+    if (nextId) countMatchView();
+  }, [nextId]);
   useEffect(() => {
     if (!nextId || !kickoffAt) return;
     const socket = getSocket();
