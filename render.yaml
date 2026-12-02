@@ -8,7 +8,8 @@ services:
     plan: free
     region: frankfurt
     branch: main
-    autoDeploy: true
+    # Mise en ligne seulement quand la CI est verte.
+    autoDeployTrigger: checksPass
     # Les outils de compilation (Vite, TypeScript) sont des devDependencies : on les installe aussi.
     buildCommand: npm ci --include=dev && npm run build
     # Migrations puis démarrage.
