@@ -20,6 +20,7 @@ export default async function setup() {
   } catch (err) {
     throw new Error(
       `Postgres injoignable (${admin.host}). Lance « npm run db:up » (Docker) avant les tests d'intégration.\n${(err as Error).message}`,
+      { cause: err },
     );
   }
   const exists = await client.query('select 1 from pg_database where datname = $1', [dbName]);

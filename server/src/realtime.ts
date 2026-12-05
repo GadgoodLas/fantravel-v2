@@ -36,14 +36,14 @@ export function attachRealtime(server: Server): void {
   io = server;
 
   // Identifie l'utilisateur à la connexion grâce au cookie de session.
-  server.use(async (socket, next) => {
-    try {
-      const session = await auth.api.getSession({ headers: fromNodeHeaders(socket.request.headers) });
-      socket.data.userId = session?.user.id ?? null;
-      next();
-    } catch (err) {
-      next(err as Error);
-    }
+  server.use((socket, next) => {
+    auth.api
+      .getSession({ headers: fromNodeHeaders(socket.request.headers) })
+      .then((session) => {
+        socket.data.userId = session?.user.id ?? null;
+        next();
+      })
+      .catch((err: Error) => next(err));
   });
 
   server.on('connection', (socket: Socket) => {

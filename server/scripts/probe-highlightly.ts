@@ -91,4 +91,7 @@ async function main() {
   console.log(`\n${calls} requêtes utilisées.`);
 }
 
-main();
+main().catch((err: Error) => {
+  console.error(err.message);
+  process.exitCode = 1;
+});
