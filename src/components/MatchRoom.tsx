@@ -88,10 +88,10 @@ export function MatchRoom({ clubId, clubName, next, refreshKey, onRequestLogin, 
 
       {room && !room.viewer.isMember && (
         <div className="rounded-2xl border border-line p-5 text-center">
-          <p className="text-sm text-muted">{t('room.membersOnly', { club: clubName })}</p>
+          <p className="text-sm text-muted">{room.viewer.guest ? t('guest.account') : t('room.membersOnly', { club: clubName })}</p>
           {!room.viewer.signedIn && (
             <button type="button" onClick={onRequestLogin} className="mt-3 h-11 rounded-full bg-brand px-5 font-semibold">
-              {t('room.signin')}
+              {room.viewer.guest ? t('guest.accountCta') : t('room.signin')}
             </button>
           )}
         </div>

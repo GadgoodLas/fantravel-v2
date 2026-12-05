@@ -157,7 +157,7 @@ export interface MatchRoom {
   match: { id: string; kickoffAt: string; isMatchDay: boolean };
   goingCount: number;
   alerts: MatchAlert[];
-  viewer: { userId: string | null; signedIn: boolean; isMember: boolean; isModerator: boolean; attendance: AttendanceStatus | null; guest?: { firstName: string } | null };
+  viewer: { userId: string | null; signedIn: boolean; isMember: boolean; isModerator: boolean; attendance: AttendanceStatus | null; guest?: { firstName: string } | null; guestClaimed?: boolean };
   attendees: Attendee[];
   // Absent d'un salon gardé hors-ligne avant cette version.
   guests?: Guest[];
@@ -274,7 +274,7 @@ export interface AdminStats {
   };
   daily: { day: string; visitors: number; signedInVisitors: number; pageviews: number; signups: number; posts: number }[];
   topClubs: { id: string; name: string; logoUrl: string | null; members: number }[];
-  sources: { source: string; arrivals: number; matchViews: number; guests: number; accounts: number; going: number }[];
+  sources: { source: string; arrivals: number; matchViews: number; guests: number; converted: number; accounts: number; going: number }[];
 }
 
 export interface AppConfig {
@@ -356,6 +356,9 @@ export const api = {
   me: () => request<Me>('GET', '/api/me'),
   updateMe: (changes: { locale?: 'fr' | 'en' | 'nl' | 'bg' | 'ar'; source?: string; homeCity?: string | null }) => request<Me>('PATCH', '/api/me', changes),
   deleteAccount: (confirm: string) => requestEmpty('DELETE', '/api/me', { confirm }),
+  prepareClaim: (tokens: string[], code: string) => requestEmpty('POST', '/api/guest-claims', { tokens, code }),
+  claimGuest: (tokens: string[], code: string | null) =>
+    request<{ claimed: string[]; pending: string[] }>('POST', '/api/me/claim-guest', { tokens, code }),
   joinClub: (clubId: string) => request<Me>('PUT', '/api/me/club', { clubId }),
   subscribePush: (subscription: PushSubscriptionJSON) => requestEmpty('POST', '/api/me/push', subscription),
   unsubscribePush: (endpoint: string) => requestEmpty('DELETE', '/api/me/push', { endpoint }),

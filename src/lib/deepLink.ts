@@ -1,8 +1,11 @@
+import { saveIncomingClaim } from './guest';
+
 // Liens partagés, lus une fois à l'ouverture de l'app (avant le premier affichage) :
 //   /m/<match>?c=<club>  → un déplacement : club choisi (si aucun), onglet Déplacement, sans passer par l'onboarding ;
 //   /c/<club>            → une invitation : club choisi (si aucun), onglet Mon club (?tab=match : onglet Match) ;
 //   ?src=<source>        → d'où vient la visite (vidéo, flyer, partage…), comptée anonymement.
 // Un club déjà choisi n'est jamais remplacé en silence. L'adresse est ensuite nettoyée (« / »).
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function read(key: string): unknown {
@@ -40,6 +43,9 @@ export function applyDeepLink(): void {
   const lang = url.searchParams.get('lang');
   if (lang === 'fr' || lang === 'en' || lang === 'nl' || lang === 'bg' || lang === 'ar') write('ft.locale', lang);
 
+  const claim = url.searchParams.get('claim');
+  if (claim) saveIncomingClaim(claim);
+
   const matchLink = url.pathname.match(/^\/m\/([^/]+)\/?$/);
   const clubLink = url.pathname.match(/^\/c\/([^/]+)\/?$/);
   const clubId = matchLink ? url.searchParams.get('c') : clubLink ? clubLink[1] : null;
@@ -55,7 +61,7 @@ export function applyDeepLink(): void {
   if (matchLink) write('ft.tab', 'trip');
   if (clubLink) write('ft.tab', url.searchParams.get('tab') === 'match' ? 'match' : 'club');
 
-  if (matchLink || clubLink || src || lang) window.history.replaceState(null, '', '/');
+  if (matchLink || clubLink || src || lang || claim) window.history.replaceState(null, '', '/');
 }
 
 // Source de la première visite de cet appareil (pour le compte qui sera créé).

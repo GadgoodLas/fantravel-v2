@@ -274,9 +274,14 @@ export const guestAttendance = pgTable(
     source: text('source'),
     // Retiré par un modérateur : la ligne reste pour que cet appareil ne puisse pas se réinscrire.
     removedAt: timestamp('removed_at', { withTimezone: true }),
+    // Rattaché à un compte : le prénom est vidé, la ligne reste pour que l'appareil ne soit pas compté deux fois.
+    claimedAt: timestamp('claimed_at', { withTimezone: true }),
+    // Code à usage unique porté par le lien de connexion (email ouvert dans un autre navigateur) : haché, 30 minutes.
+    claimCodeHash: text('claim_code_hash'),
+    claimExpiresAt: timestamp('claim_expires_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [index('guest_attendance_match_club_idx').on(t.matchId, t.clubId)],
+  (t) => [index('guest_attendance_match_club_idx').on(t.matchId, t.clubId), index('guest_attendance_claim_idx').on(t.claimCodeHash)],
 ).enableRLS();
 
 export const meetup = pgTable('meetup', {

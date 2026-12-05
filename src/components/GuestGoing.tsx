@@ -24,6 +24,7 @@ export function GuestGoing({ room, matchId, clubId, onChange }: Props) {
     if (err instanceof NetworkError) return t('common.offline');
     if (err instanceof ApiError && err.status === 422) return t('guest.badName');
     if (err instanceof ApiError && err.status === 429) return t('guest.tooMany');
+    if (err instanceof ApiError && err.status === 410) return t('guest.claimed');
     return t('guest.refused');
   }
 
@@ -65,6 +66,11 @@ export function GuestGoing({ room, matchId, clubId, onChange }: Props) {
         </button>
       </section>
     );
+  }
+
+  // Déjà sur le compte (connexion faite dans un autre navigateur) : rien à redire ici, il suffit de se connecter.
+  if (room.viewer.guestClaimed) {
+    return <p role="status" className="rounded-2xl border border-brand bg-brand/15 p-4 text-center text-sm font-semibold text-sky">{t('guest.claimed')}</p>;
   }
 
   // Même limite que le serveur : 3 h après le coup d'envoi.
