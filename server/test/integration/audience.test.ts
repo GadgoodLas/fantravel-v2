@@ -101,6 +101,6 @@ describe('conversion par source (intégration)', () => {
     await flushBackground();
 
     const res = await asUser(boss).get('/api/admin/stats');
-    expect(res.body.sources).toContainEqual({ source: 'ca', arrivals: 1, matchViews: 1, guests: 0, accounts: 2, going: 1 });
+    expect(res.body.sources).toContainEqual({ source: 'ca', arrivals: 1, matchViews: 1, guests: 0, converted: 0, accounts: 2, going: 1 });
   });
 });

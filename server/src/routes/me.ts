@@ -6,6 +6,8 @@ import { club, clubMember, pushSubscription, user as userTable } from '../db/sch
 import { currentSession, requireAuth } from '../middleware/requireAuth';
 import { isUuid } from '../utils/ids';
 import { isAdminEmail } from './verification';
+import { claimGuests, guestTokenHash, tokenHashes } from '../services/guests';
+import { broadcastPresence } from './matches';
 import { deleteAccount, exportAccount } from '../services/account';
 
 export const meRouter = Router();
@@ -109,6 +111,15 @@ meRouter.put('/club', async (req, res) => {
   });
 
   res.json(await loadProfile(user.id));
+});
+
+// POST /api/me/claim-guest { tokens?, code? } — les « J'y vais » donnés sans compte passent sur ce compte.
+meRouter.post('/claim-guest', async (req, res) => {
+  const { user } = currentSession(res);
+  const input = (req.body ?? {}) as { tokens?: unknown; code?: unknown };
+  const { claimed, pending } = await claimGuests(user.id, tokenHashes(input.tokens), guestTokenHash(input.code));
+  for (const { matchId, clubId } of claimed) await broadcastPresence(matchId, clubId);
+  res.json({ claimed: claimed.map((c) => c.matchId), pending: pending.map((c) => c.matchId) });
 });
 
 // POST /api/me/push — enregistre l'abonnement aux notifications de cet appareil.

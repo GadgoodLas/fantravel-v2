@@ -24,11 +24,13 @@ interface Props {
   adminView: boolean;
   onAdminView: (clubId: string | null) => void;
   me: Me | null;
+  // Nombre de rattachements « invité → compte » faits : le salon se recharge après chacun.
+  claims: number;
   signedIn: boolean;
   onChangeClub: () => void;
 }
 
-export function MainTabs({ clubId, adminView, onAdminView, me, signedIn, onChangeClub }: Props) {
+export function MainTabs({ clubId, adminView, onAdminView, me, claims, signedIn, onChangeClub }: Props) {
   const { t } = useI18n();
   const [tab, setTab] = useStoredState<Tab>('ft.tab', 'club');
   const [club, setClub] = useState<ClubDetail | null>(null);
@@ -146,7 +148,7 @@ export function MainTabs({ clubId, adminView, onAdminView, me, signedIn, onChang
             clubId={clubId}
             clubName={club?.name ?? ''}
             next={next}
-            refreshKey={`${me?.id ?? 'anon'}:${me?.clubs.map((c) => `${c.id}:${c.role}`).join(',') ?? ''}`}
+            refreshKey={`${me?.id ?? 'anon'}:${me?.clubs.map((c) => `${c.id}:${c.role}`).join(',') ?? ''}:${claims}`}
             onRequestLogin={() => setProfileOpen(true)}
             callModerator={callModerator}
             onBecomeModerator={becomeModerator}

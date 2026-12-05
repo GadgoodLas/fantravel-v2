@@ -3,9 +3,9 @@ import { randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../../src/db/client';
-import { guestAttendance, match, moderationLog, user } from '../../src/db/schema';
+import { attendance, guestAttendance, match, moderationLog, user } from '../../src/db/schema';
 import { resetAdminCache } from '../../src/services/admin';
-import { GUESTS_PER_WINDOW, resetGuestLimits } from '../../src/services/guests';
+import { claimGuests, guestTokenHash, GUESTS_PER_WINDOW, resetGuestLimits } from '../../src/services/guests';
 import { runRetention } from '../../src/services/retention';
 import { asUser, createClub, createMatch, createUser, join, rivalry } from './fixtures';
 
@@ -123,7 +123,115 @@ describe('présence sans compte (intégration)', () => {
     resetAdminCache();
     await going(matchId, home, token(), 'Momo', { source: 'ca-boost2' });
     const res = await asUser(boss).get('/api/admin/stats');
-    expect(res.body.sources).toContainEqual({ source: 'ca-boost2', arrivals: 0, matchViews: 0, guests: 1, accounts: 0, going: 0 });
+    expect(res.body.sources).toContainEqual({ source: 'ca-boost2', arrivals: 0, matchViews: 0, guests: 1, converted: 0, accounts: 0, going: 0 });
     expect(res.body.totals.attendances).toBe(1);
+  });
+});
+
+describe('de l’invité au compte (intégration)', () => {
+  const claim = (who: string | null, body: object) => asUser(who).post('/api/me/claim-guest').send(body);
+  const prepare = (tokens: string[], code: string) => asUser(null).post('/api/guest-claims').send({ tokens, code });
+
+  it('même appareil : la présence passe sur le compte, le total ne change pas, une seule fois', async () => {
+    const { home, homeFan, matchId } = await rivalry();
+    const t = token();
+    await going(matchId, home, t, 'Momo', { source: 'ca' });
+    await going(matchId, home, token(), 'Autre');
+    expect((await claim(null, { tokens: [t] })).status).toBe(401);
+    expect((await claim(homeFan, { tokens: [t] })).body).toEqual({ claimed: [matchId], pending: [] });
+    const r = (await room(matchId, home, homeFan)).body;
+    expect(r).toMatchObject({ goingCount: 2, viewer: { attendance: 'going' } });
+    expect(r.guests.map((g: { firstName: string }) => g.firstName)).toEqual(['Autre']);
+    expect((await claim(homeFan, { tokens: [t] })).body).toEqual({ claimed: [], pending: [] });
+    // Prénom effacé, source gardée pour les stats.
+    const rows = await db.select().from(guestAttendance).where(eq(guestAttendance.tokenHash, guestTokenHash(t)!));
+    expect(rows[0]).toMatchObject({ firstName: '', source: 'ca', claimCodeHash: null });
+  });
+
+  it('autre navigateur : le code du lien suffit, une seule fois ; l’appareil d’origine ne recompte pas', async () => {
+    const { home, homeFan, matchId } = await rivalry();
+    const other = await createUser('Autre');
+    await join(other, home);
+    const t = token();
+    const code = token();
+    await going(matchId, home, t);
+    expect((await prepare([t], code)).status).toBe(204);
+    expect(JSON.stringify(await db.select().from(guestAttendance))).not.toContain(code);
+    expect((await claim(homeFan, { code: token() })).body.claimed).toEqual([]);
+    expect((await claim(homeFan, { code })).body.claimed).toEqual([matchId]);
+    expect((await claim(other, { code })).body.claimed).toEqual([]);
+    expect((await room(matchId, home, null, t)).body).toMatchObject({ goingCount: 1, viewer: { guest: null, guestClaimed: true } });
+    expect((await going(matchId, home, t)).status).toBe(410);
+    expect((await room(matchId, home)).body.goingCount).toBe(1);
+  });
+
+  it('code expiré, jeton inconnu ou demande mal formée : rien ne bouge', async () => {
+    const { home, homeFan, matchId } = await rivalry();
+    const t = token();
+    const code = token();
+    await going(matchId, home, t);
+    await prepare([token()], code); // ne possède pas le jeton
+    expect((await claim(homeFan, { code })).body.claimed).toEqual([]);
+    await prepare([t], code);
+    const later = new Date(Date.now() + 31 * 60_000);
+    expect((await claimGuests(homeFan, [], guestTokenHash(code), later)).claimed).toEqual([]);
+    expect((await prepare('x' as unknown as string[], 'y')).status).toBe(204);
+    expect((await claim(homeFan, { tokens: 'x', code: 12 })).body).toEqual({ claimed: [], pending: [] });
+    expect((await claim(homeFan, {})).body).toEqual({ claimed: [], pending: [] });
+    expect((await room(matchId, home)).body.goingCount).toBe(1);
+  });
+
+  it('compte d’un autre club : la présence reste en attente, jamais déplacée vers l’adversaire', async () => {
+    const { home, awayFan, matchId } = await rivalry();
+    const t = token();
+    await going(matchId, home, t);
+    expect((await claim(awayFan, { tokens: [t] })).body).toEqual({ claimed: [], pending: [matchId] });
+    expect((await room(matchId, home)).body.goingCount).toBe(1);
+    expect(await db.select().from(attendance)).toHaveLength(0);
+  });
+
+  it('déjà présent avec le compte (« au stade ») : pas de doublon, le statut reste', async () => {
+    const { home, homeFan } = await rivalry();
+    const today = await createMatch(home, await createClub('Adversaire'), new Date(Date.now() + 2 * 3_600_000));
+    const t = token();
+    await going(today, home, t);
+    await asUser(homeFan).put(`/api/matches/${today}/attendance`).send({ clubId: home, status: 'at_stadium' });
+    await claim(homeFan, { tokens: [t] });
+    expect((await room(today, home, homeFan)).body).toMatchObject({ goingCount: 1, viewer: { attendance: 'at_stadium' } });
+  });
+
+  it('retiré par un modérateur : ne revient pas par le compte', async () => {
+    const { home, homeFan, matchId } = await rivalry();
+    const t = token();
+    await going(matchId, home, t);
+    await db.update(guestAttendance).set({ removedAt: new Date() });
+    expect((await claim(homeFan, { tokens: [t] })).body).toEqual({ claimed: [], pending: [] });
+    expect(await db.select().from(attendance)).toHaveLength(0);
+  });
+
+  it('deux comptes en même temps : un seul l’obtient', async () => {
+    const { home, homeFan, matchId } = await rivalry();
+    const other = await createUser('Autre');
+    await join(other, home);
+    const t = token();
+    await going(matchId, home, t);
+    const results = await Promise.all([claim(homeFan, { tokens: [t] }), claim(other, { tokens: [t] })]);
+    expect(results.flatMap((r) => r.body.claimed)).toEqual([matchId]);
+    expect(await db.select().from(attendance)).toHaveLength(1);
+  });
+
+  it('stats : invités et, parmi eux, ceux devenus comptes', async () => {
+    const { home, homeFan, matchId } = await rivalry();
+    process.env.ADMIN_EMAILS = 'stats@fantravel.test';
+    const boss = await createUser('Stats');
+    await db.update(user).set({ email: 'stats@fantravel.test' }).where(eq(user.id, boss));
+    resetAdminCache();
+    const t = token();
+    await going(matchId, home, t, 'Momo', { source: 'ca' });
+    await going(matchId, home, token(), 'Autre', { source: 'ca' });
+    await claim(homeFan, { tokens: [t] });
+    const body = (await asUser(boss).get('/api/admin/stats')).body;
+    expect(body.sources).toContainEqual(expect.objectContaining({ source: 'ca', guests: 2, converted: 1 }));
+    expect(body.totals.attendances).toBe(2);
   });
 });

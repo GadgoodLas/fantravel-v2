@@ -9,7 +9,7 @@ import { currentSession, optionalSession, requireAuth } from '../middleware/requ
 import { emitToRoom } from '../realtime';
 import { isActiveModerator, isMatchDay, matchForClub, membershipOf, rejectIfMuted } from '../services/matchRoom';
 import { cleanSource } from '../services/audience';
-import { cleanFirstName, GUEST_TOKEN_HEADER, guestByToken, guestsOf, guestsOpen, guestTokenHash, tooManyGuests } from '../services/guests';
+import { activeGuest, claimedValues, cleanFirstName, GUEST_TOKEN_HEADER, guestByToken, guestsOf, guestsOpen, guestTokenHash, tooManyGuests } from '../services/guests';
 import { isUuid } from '../utils/ids';
 import { cleanBody } from './posts';
 import { inBackground } from '../services/background';
@@ -47,7 +47,7 @@ async function presence(matchId: string, clubId: string) {
 }
 
 // État à jour pour l'appelant, et diffusé aux membres du salon.
-async function broadcastPresence(matchId: string, clubId: string) {
+export async function broadcastPresence(matchId: string, clubId: string) {
   const state = await presence(matchId, clubId);
   emitToRoom(matchId, clubId, 'presence:update', state);
   return state;
@@ -96,10 +96,11 @@ matchesRouter.get('/:matchId/room', async (req, res) => {
     db
       .select({ value: count() })
       .from(guestAttendance)
-      .where(and(eq(guestAttendance.matchId, p.matchId), eq(guestAttendance.clubId, p.clubId), isNull(guestAttendance.removedAt))),
+      .where(and(eq(guestAttendance.matchId, p.matchId), eq(guestAttendance.clubId, p.clubId), activeGuest())),
   ]);
   const goingCount = accounts + guestCount;
   const tokenHash = viewerId ? null : guestTokenHash(req.headers[GUEST_TOKEN_HEADER]);
+  const mine = tokenHash ? await guestByToken(tokenHash, p.matchId, p.clubId) : null;
 
   const base = {
     match: { id: m.id, kickoffAt: m.kickoffAt, isMatchDay: isMatchDay(m.kickoffAt) },
@@ -113,7 +114,9 @@ matchesRouter.get('/:matchId/room', async (req, res) => {
       isModerator: isActiveModerator(membership),
       attendance: null as 'going' | 'at_stadium' | null,
       // Invité (sans compte) déjà déclaré depuis cet appareil.
-      guest: tokenHash ? await guestByToken(tokenHash, p.matchId, p.clubId) : null,
+      guest: mine?.guest ?? null,
+      // Présence déjà passée sur un compte (connexion faite dans un autre navigateur).
+      guestClaimed: mine?.claimed ?? false,
     },
   };
 
@@ -236,8 +239,9 @@ matchesRouter.put('/:matchId/attendance', requireAuth, async (req, res) => {
   const tokenHash = guestTokenHash(req.headers[GUEST_TOKEN_HEADER]);
   if (tokenHash) {
     const replaced = await db
-      .delete(guestAttendance)
-      .where(and(eq(guestAttendance.tokenHash, tokenHash), eq(guestAttendance.matchId, p.matchId), isNull(guestAttendance.removedAt)))
+      .update(guestAttendance)
+      .set(claimedValues())
+      .where(and(eq(guestAttendance.tokenHash, tokenHash), eq(guestAttendance.matchId, p.matchId), activeGuest()))
       .returning({ clubId: guestAttendance.clubId });
     if (replaced.length && replaced[0].clubId !== p.clubId) await broadcastPresence(p.matchId, replaced[0].clubId);
   }
@@ -289,7 +293,7 @@ matchesRouter.put('/:matchId/guest-attendance', async (req, res) => {
   }
 
   const [before] = await db
-    .select({ matchId: guestAttendance.matchId, clubId: guestAttendance.clubId, removedAt: guestAttendance.removedAt })
+    .select({ matchId: guestAttendance.matchId, clubId: guestAttendance.clubId, removedAt: guestAttendance.removedAt, claimedAt: guestAttendance.claimedAt })
     .from(guestAttendance)
     .where(eq(guestAttendance.tokenHash, tokenHash))
     .limit(1);
@@ -298,17 +302,21 @@ matchesRouter.put('/:matchId/guest-attendance', async (req, res) => {
     res.status(403).json({ error: 'Inscription impossible pour ce match.' });
     return;
   }
+  if (before?.claimedAt) {
+    res.status(410).json({ error: 'Ta présence est déjà sur ton compte : connecte-toi.' });
+    return;
+  }
   await db
     .insert(guestAttendance)
     .values({ matchId: p.matchId, clubId: p.clubId, firstName, tokenHash, source: cleanSource(input.source) })
     .onConflictDoUpdate({
       target: guestAttendance.tokenHash,
       set: { firstName, clubId: p.clubId },
-      setWhere: and(eq(guestAttendance.matchId, p.matchId), isNull(guestAttendance.removedAt)),
+      setWhere: and(eq(guestAttendance.matchId, p.matchId), activeGuest()),
     });
   if (before && before.clubId !== p.clubId) await broadcastPresence(p.matchId, before.clubId);
   const { goingCount } = await broadcastPresence(p.matchId, p.clubId);
-  res.json({ goingCount, guest: await guestByToken(tokenHash, p.matchId, p.clubId) });
+  res.json({ goingCount, guest: (await guestByToken(tokenHash, p.matchId, p.clubId)).guest });
 });
 
 // DELETE : l'invité ne vient plus ; son prénom est effacé tout de suite.
@@ -326,7 +334,7 @@ matchesRouter.delete('/:matchId/guest-attendance', async (req, res) => {
         eq(guestAttendance.tokenHash, tokenHash),
         eq(guestAttendance.matchId, p.matchId),
         eq(guestAttendance.clubId, p.clubId),
-        isNull(guestAttendance.removedAt),
+        activeGuest(),
       ),
     )
     .returning({ id: guestAttendance.id });
@@ -350,7 +358,7 @@ matchesRouter.delete('/:matchId/guests/:guestId', requireAuth, async (req, res) 
   const removed = await db
     .update(guestAttendance)
     .set({ removedAt: new Date() })
-    .where(and(eq(guestAttendance.id, guestId), eq(guestAttendance.matchId, p.matchId), eq(guestAttendance.clubId, p.clubId), isNull(guestAttendance.removedAt)))
+    .where(and(eq(guestAttendance.id, guestId), eq(guestAttendance.matchId, p.matchId), eq(guestAttendance.clubId, p.clubId), activeGuest()))
     .returning({ id: guestAttendance.id });
   if (!removed.length) {
     res.status(404).json({ error: 'Invité introuvable.' });

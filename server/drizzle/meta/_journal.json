@@ -148,6 +148,13 @@
       "when": 1796197566065,
       "tag": "0020_guest_attendance",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796233795274,
+      "tag": "0021_guest_claim",
+      "breakpoints": true
     }
   ]
 }

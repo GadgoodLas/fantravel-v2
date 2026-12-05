@@ -17,6 +17,7 @@ import { clubModerationRouter, reportsRouter } from './routes/moderation';
 import { adminRouter, clubVerificationRouter } from './routes/verification';
 import { testHooksEnabled, testHooksRouter } from './routes/testHooks';
 import { feedbackRouter } from './routes/feedback';
+import { guestClaimsRouter } from './routes/guestClaims';
 import { visitRouter } from './routes/stats';
 import { defaultMeta, renderShell, shareRouter } from './routes/share';
 
@@ -68,6 +69,7 @@ export function createApp() {
   app.use('/api/admin', adminRouter);
   app.use('/api/feedback', feedbackRouter);
   app.use('/api/v', visitRouter);
+  app.use('/api/guest-claims', guestClaimsRouter);
   if (testHooksEnabled()) app.use('/api/test', testHooksRouter);
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Introuvable.' });
