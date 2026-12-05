@@ -1,4 +1,6 @@
 import { createAuthClient } from 'better-auth/react';
+import { api } from './api';
+import { claimCode, guestTokens } from './lib/guest';
 import { magicLinkClient } from 'better-auth/client/plugins';
 
 // Même origine que l'app : Vite redirige /api vers le serveur (voir vite.config.ts).
@@ -23,11 +25,12 @@ function stored(key: string): string | null {
 // Adresse de retour après la connexion. Le lien de l'email s'ouvre souvent dans un autre navigateur
 // que celui de la visite (appli Facebook → Safari/Chrome) : on y emporte la langue, le club choisi
 // et la source de la visite, pour retrouver le même club et compter la recrue au bon endroit.
-function returnURL(): string {
+function returnURL(claim?: string): string {
   const params = new URLSearchParams({ lang: currentLang() });
   const clubId = stored('ft.clubId');
   const src = stored('ft.firstSrc');
   if (src) params.set('src', src);
+  if (claim) params.set('claim', claim);
   if (clubId) {
     params.set('tab', 'match');
     return `${window.location.origin}/c/${clubId}?${params.toString()}`;
@@ -45,6 +48,14 @@ function currentLang(): string {
   }
 }
 
-export function sendMagicLink(email: string) {
-  return authClient.signIn.magicLink({ email, callbackURL: returnURL() });
+export async function sendMagicLink(email: string) {
+  // « J'y vais » donné sans compte : le lien permettra de le reprendre, même ouvert dans un autre navigateur.
+  const tokens = [...guestTokens().values()];
+  const claim = tokens.length
+    ? await api
+        .prepareClaim(tokens, claimCode())
+        .then(() => claimCode())
+        .catch(() => undefined) // la connexion reste possible sans rattachement
+    : undefined;
+  return authClient.signIn.magicLink({ email, callbackURL: returnURL(claim) });
 }

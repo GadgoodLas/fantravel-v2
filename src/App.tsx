@@ -2,6 +2,7 @@
 // Le club choisi est gardé en local tant qu'on n'est pas connecté, puis enregistré
 // côté serveur (adhésion au club) dès la connexion.
 import { firstSource } from './lib/deepLink';
+import { forgetGuestToken, forgetIncomingClaim, guestTokens, incomingClaim } from './lib/guest';
 import { useCallback, useEffect, useState, useRef } from 'react';
 import { syncPush } from './lib/push';
 import { api, type ClubSummary, type Me } from './api';
@@ -71,6 +72,37 @@ function Shell() {
     }
   }, [me, clubId, setClubId, step, setStep, changingClub]);
 
+  // « J'y vais » donné sans compte (cet appareil, ou celui qui a demandé le lien de connexion) : il passe sur
+  // le compte, une fois l'adhésion au club enregistrée. Rechargement du salon ensuite.
+  const [claims, setClaims] = useState(0);
+  const claiming = useRef(false);
+  // Compte et clubs du dernier essai : une présence en attente n'est redemandée que si les clubs du compte changent.
+  const claimedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!me || !clubId || claiming.current || !me.clubs.some((c) => c.id === clubId)) return;
+    const attempt = `${me.id}:${me.clubs.map((c) => c.id).sort().join(',')}`;
+    if (claimedFor.current === attempt) return;
+    const tokens = guestTokens();
+    const code = incomingClaim();
+    if (tokens.size === 0 && !code) return;
+    claiming.current = true;
+    claimedFor.current = attempt;
+    api
+      .claimGuest([...tokens.values()], code)
+      .then(({ claimed, pending }) => {
+        // En attente : présence d'un autre club, gardée pour le jour où le compte le rejoint (jetons et code).
+        for (const matchId of tokens.keys()) if (!pending.includes(matchId)) forgetGuestToken(matchId);
+        if (pending.length === 0) forgetIncomingClaim();
+        if (claimed.length) setClaims((n) => n + 1);
+      })
+      .catch(() => {
+        claimedFor.current = null; // réessayé au prochain chargement du compte
+      })
+      .finally(() => {
+        claiming.current = false;
+      });
+  }, [me, clubId]);
+
   const pickClub = useCallback(
     (club: ClubSummary) => {
       setClubId(club.id);
@@ -101,6 +133,7 @@ function Shell() {
       adminView={Boolean(adminViewId)}
       onAdminView={setViewClubId}
       me={me}
+      claims={claims}
       signedIn={Boolean(userId)}
       onChangeClub={() => {
         setViewClubId(null);

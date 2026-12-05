@@ -73,7 +73,7 @@ Constat : même avec un lien de campagne, il faut passer « compte » puis « no
 
 ## S2 — « J'y vais » sans compte (F1)
 
-**Développée le 2 décembre 2026.** Le prénom n'entre pas au journal de modération (gardé 12 mois).
+**En ligne le 2 décembre 2026** (`d0da617`). Le prénom n'entre pas au journal de modération (gardé 12 mois).
 Un invité qui répond ensuite avec son compte, sur le même appareil, n'est compté qu'une fois : S3 complète ce rattachement.
 
 - Table `guest_attendance` : match, club, prénom (2 à 30 caractères), empreinte du jeton, source, date. Pas d'email, pas d'IP.
@@ -91,6 +91,9 @@ Un invité qui répond ensuite avec son compte, sur le même appareil, n'est com
 **Chiffre** : visites → « J'y vais ».
 
 ## S3 — De l'invité au compte (F1)
+
+**Développée le 2 décembre 2026.** Le code du lien est à usage unique et valable 30 minutes (lien de connexion : 10).
+Les lignes rattachées restent sans prénom jusqu'à 30 jours après le match, pour ne pas compter deux fois.
 
 - Après « J'y vais » : « Crée ton compte pour voir le point de rendez-vous et être prévenu ».
 - À la connexion : `POST /api/me/claim-guest { jetons }` transforme les présences en `attendance`, dans une transaction, sans doublon.

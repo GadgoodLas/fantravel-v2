@@ -565,7 +565,7 @@ function StatsPanel() {
                   <td className="max-w-0 min-w-16 break-all py-0.5 font-mono text-xs">{s.source}</td>
                   <td className="text-end tabular-nums">{s.arrivals}</td>
                   <td className="text-end tabular-nums">{s.matchViews}</td>
-                  <td className="text-end tabular-nums">{s.guests}</td>
+                  <td className="text-end tabular-nums">{s.converted > 0 ? `${s.guests} (${s.converted})` : s.guests}</td>
                   <td className="text-end tabular-nums">{s.accounts}</td>
                   <td className="text-end tabular-nums">{s.going}</td>
                 </tr>

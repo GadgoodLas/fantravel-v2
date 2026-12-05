@@ -5,6 +5,7 @@ import { db } from '../db/client';
 import { attendance, club, clubMember, feedback, guestAttendance, meetup, message, post, postComment, session, user, visitDaily, visitSource } from '../db/schema';
 import { optionalSession } from '../middleware/requireAuth';
 import { cleanSource, recordArrival, recordMatchView, recordVisit } from '../services/audience';
+import { activeGuest } from '../services/guests';
 import { inBackground } from '../services/background';
 
 export const visitRouter = Router();
@@ -56,7 +57,7 @@ adminStatsRouter.get('/', async (_req, res) => {
     one(db.select({ value: count() }).from(postComment).where(isNull(postComment.deletedAt))),
     one(db.select({ value: count() }).from(message).where(isNull(message.deletedAt))),
     one(db.select({ value: count() }).from(attendance)),
-    one(db.select({ value: count() }).from(guestAttendance).where(isNull(guestAttendance.removedAt))),
+    one(db.select({ value: count() }).from(guestAttendance).where(activeGuest())),
     one(db.select({ value: count() }).from(meetup)),
     one(db.select({ value: count() }).from(feedback)),
     // Actif = session utilisée sur la période (prolongée au plus une fois par jour).
@@ -104,13 +105,13 @@ adminStatsRouter.get('/', async (_req, res) => {
     .leftJoin(attendance, eq(attendance.userId, user.id))
     .where(and(isNotNull(user.source), gte(user.createdAt, since)))
     .groupBy(user.source);
-  // Invités (sans compte). Un invité devenu supporter avec compte n'est plus ici : jamais compté deux fois.
+  // Invités : tous ceux qui ont dit « J'y vais » sans compte, dont ceux passés ensuite sur un compte (converted).
   const guests = await db
-    .select({ source: guestAttendance.source, value: count() })
+    .select({ source: guestAttendance.source, value: count(), converted: count(guestAttendance.claimedAt) })
     .from(guestAttendance)
     .where(and(isNotNull(guestAttendance.source), isNull(guestAttendance.removedAt), gte(guestAttendance.createdAt, since)))
     .groupBy(guestAttendance.source);
-  const guestsBySource = new Map(guests.map((g) => [g.source as string, Number(g.value)]));
+  const guestsBySource = new Map(guests.map((g) => [g.source as string, g]));
   const recruitsBySource = new Map(recruits.map((r) => [r.source as string, r]));
   const sourceNames = [...new Set([...sources.map((s) => s.source), ...recruits.map((r) => r.source as string), ...guestsBySource.keys()])];
 
@@ -135,7 +136,8 @@ adminStatsRouter.get('/', async (_req, res) => {
         source: name,
         arrivals: Number(sources.find((s) => s.source === name)?.arrivals ?? 0),
         matchViews: Number(sources.find((s) => s.source === name)?.matchViews ?? 0),
-        guests: guestsBySource.get(name) ?? 0,
+        guests: Number(guestsBySource.get(name)?.value ?? 0),
+        converted: Number(guestsBySource.get(name)?.converted ?? 0),
         accounts: Number(recruitsBySource.get(name)?.accounts ?? 0),
         going: Number(recruitsBySource.get(name)?.going ?? 0),
       }))
