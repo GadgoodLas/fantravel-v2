@@ -1,4 +1,4 @@
-# À chaque push et pull request : types, tests unitaires, tests d'intégration sur Postgres, compilation.
+# À chaque push et pull request : types, lint, migrations, tests unitaires, tests d'intégration sur Postgres, compilation.
 name: CI
 
 on:
@@ -32,6 +32,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Historique complet : le contrôle des migrations compare à la base de la PR.
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -47,6 +50,9 @@ jobs:
       - name: Vérification des types
         run: npm run typecheck
 
+      - name: Lint
+        run: npm run lint
+
       - name: Migrations à jour avec le schéma
         run: |
           npx drizzle-kit generate
@@ -57,6 +63,12 @@ jobs:
           fi
         env:
           DATABASE_URL: postgres://fantravel:fantravel@localhost:5432/fantravel
+
+      # Migrations déjà fusionnées intactes, et nouvelles migrations appliquées sur une base qui a des données.
+      - name: Migrations sûres pour la prod
+        run: npm run check:migrations -- "${{ github.event.pull_request.base.sha || github.event.before }}"
+        env:
+          MIGRATION_CHECK_DATABASE_URL: postgres://fantravel:fantravel@localhost:5432/fantravel_migcheck
 
       - name: Tests unitaires
         run: npm test

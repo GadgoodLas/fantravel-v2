@@ -6,7 +6,7 @@ import { describeError } from '../lib/errors';
 
 // Où était la personne : de quoi reproduire un bug sans lui poser de questions.
 function currentContext(clubName: string | null): string {
-  let tab = '';
+  let tab: string;
   try {
     tab = JSON.parse(window.localStorage.getItem('ft.tab') ?? '""') as string;
   } catch {

@@ -46,6 +46,6 @@ export function startRetention(): void {
   if (timer) return;
   const run = () => runRetention().catch((err) => console.error('Nettoyage des données :', err));
   void run();
-  timer = setInterval(run, 6 * 3_600_000);
+  timer = setInterval(() => void run(), 6 * 3_600_000);
   timer.unref();
 }
