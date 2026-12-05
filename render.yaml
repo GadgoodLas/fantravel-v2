@@ -22,7 +22,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: NODE_VERSION
-        value: 22.14.0
+        value: 26.14.0
       # Adresse officielle : connexion, liens des emails, et redirection depuis fantravel.onrender.com.
       - key: APP_URL
         value: https://fantravel.app

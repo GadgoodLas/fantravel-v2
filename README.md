@@ -5,7 +5,7 @@ Reconstruction pas à pas : voir le plan V1 (8 étapes). Ce dépôt en est à l'
 
 ## Prérequis
 
-- Node.js 22 (voir `.node-version`)
+- Node.js 26 (voir `.node-version`)
 - Docker Desktop (pour Postgres en local)
 - Une clé gratuite Highlightly : <https://highlightly.net> (plan BASIC, 100 requêtes/jour)
 - Un identifiant OAuth Google (type « Application Web », URI de redirection
