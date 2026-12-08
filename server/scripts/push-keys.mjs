@@ -5,7 +5,7 @@
 // L'email sert de contact pour les services de notification des navigateurs (Google, Mozilla, Apple).
 // Si des clés existent déjà, elles sont gardées : en changer désabonnerait tous les appareils.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 
 const path = '.env';
 if (!existsSync(path)) {
