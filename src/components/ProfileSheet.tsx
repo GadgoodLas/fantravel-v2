@@ -8,6 +8,7 @@ import { describeError } from '../lib/errors';
 import { disablePush, enablePush, pushState, type PushState } from '../lib/push';
 import { ClubLogo } from './ClubLogo';
 import { LoginOptions } from './LoginOptions';
+import { GoingCount } from './GoingCount';
 import { AdminPanel, ReportsPanel, VerificationCard } from './Moderation';
 import { FeedbackForm } from './FeedbackForm';
 import { ClubPicker } from './ClubPicker';
@@ -15,6 +16,8 @@ import { ClubPicker } from './ClubPicker';
 interface Props {
   me: Me | null;
   signedIn: boolean;
+  // Nombre public du prochain match ; null : pas de match à venir.
+  goingCount?: number | null;
   club: ClubDetail | null;
   onClose: () => void;
   onChangeClub: () => void;
@@ -22,7 +25,7 @@ interface Props {
   focus?: 'moderation' | null;
 }
 
-export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub, onAdminView, focus = null }: Props) {
+export function ProfileSheet({ me, signedIn, club, goingCount = null, onClose, onChangeClub, onAdminView, focus = null }: Props) {
   const moderationRef = useRef<HTMLElement>(null);
   // Ouvert depuis « Deviens modérateur » : on amène la partie Modération à l'écran.
   useEffect(() => {
@@ -130,6 +133,11 @@ export function ProfileSheet({ me, signedIn, club, onClose, onChangeClub, onAdmi
         ) : (
           <div className="mb-6">
             <p className="mb-3 font-semibold">{t('profile.signin')}</p>
+            {goingCount !== null && (
+              <div className="mb-3">
+                <GoingCount count={goingCount} />
+              </div>
+            )}
             <LoginOptions />
           </div>
         )}

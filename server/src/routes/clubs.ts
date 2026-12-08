@@ -3,6 +3,7 @@ import { and, asc, count, eq, gt, gte, ilike, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db } from '../db/client';
 import { club, clubMember, competition, match, stadium } from '../db/schema';
+import { goingCountOf } from '../services/matchRoom';
 import { isUuid } from '../utils/ids';
 
 export const clubsRouter = Router();
@@ -60,7 +61,7 @@ clubsRouter.get('/:id', async (req, res) => {
   res.json({ ...row, stadium: row.stadium?.id ? row.stadium : null, memberCount, hasModerator: moderatorCount > 0 });
 });
 
-// GET /api/clubs/:id/next-match — prochain match du club
+// GET /api/clubs/:id/next-match — prochain match du club, avec le nombre public de supporters de ce club qui y vont
 clubsRouter.get('/:id/next-match', async (req, res) => {
   const clubId = req.params.id;
   if (!isUuid(clubId)) {
@@ -102,5 +103,5 @@ clubsRouter.get('/:id/next-match', async (req, res) => {
     res.status(404).json({ error: 'Aucun match à venir pour ce club.' });
     return;
   }
-  res.json({ ...next, stadium: next.stadium?.id ? next.stadium : null });
+  res.json({ ...next, stadium: next.stadium?.id ? next.stadium : null, goingCount: await goingCountOf(next.id, clubId) });
 });

@@ -5,6 +5,7 @@ import { eq, sql } from 'drizzle-orm';
 import { db } from '../db/client';
 import { club, clubMember, competition, match, user } from '../db/schema';
 import { endOfSeason } from '../services/season';
+import { resetGuestLimits } from '../services/guests';
 
 export function testHooksEnabled(): boolean {
   return process.env.E2E_TEST_HOOKS === '1' && process.env.NODE_ENV !== 'production';
@@ -57,6 +58,8 @@ testHooksRouter.use((_req, res, next) => {
 testHooksRouter.post('/reset', async (_req, res) => {
   await db.execute(sql.raw(`truncate table ${TABLES.map((t) => `"${t}"`).join(', ')} restart identity cascade`));
   testOutbox.clear();
+  // Les « J'y vais » invités préparés par chaque test ne doivent pas atteindre la limite par adresse.
+  resetGuestLimits();
   const [comp] = await db
     .insert(competition)
     .values({ externalId: 1, name: 'Coupe des tests', region: 'europe', season: 2026 })

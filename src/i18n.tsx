@@ -283,9 +283,9 @@ const fr = {
   'match.cancel': 'Je n’y vais plus',
   'room.membersOnly': 'Le salon, la liste des présents et le point de rendez-vous sont réservés aux supporters de {club}.',
   'room.signin': 'Se connecter',
-  'room.going.zero': 'Personne n’a encore dit « J’y vais »',
-  'room.going.one': '1 supporter y va',
-  'room.going.many': '{n} supporters y vont',
+  'going.first': 'Sois parmi les premiers à dire « J’y vais »',
+  'going.firstYou': 'Tu fais partie des premiers à y aller',
+  'going.see': 'Voir le match',
   'meetup.title': 'Point de rendez-vous',
   'meetup.none': 'Pas encore de rendez-vous. Un modérateur du club le proposera.',
   'meetup.noneModerator': 'Pas encore de rendez-vous : propose-en un.',
@@ -641,9 +641,9 @@ const en: Record<Key, string> = {
   'match.cancel': 'I’m not going anymore',
   'room.membersOnly': 'The match room, who’s there and the meeting point are for {club} fans only.',
   'room.signin': 'Sign in',
-  'room.going.zero': 'Nobody has said “I’m going” yet',
-  'room.going.one': '1 fan is going',
-  'room.going.many': '{n} fans are going',
+  'going.first': 'Be one of the first to say “I’m going”',
+  'going.firstYou': 'You’re one of the first to go',
+  'going.see': 'See the match',
   'meetup.title': 'Meeting point',
   'meetup.none': 'No meeting point yet. A club moderator will set one.',
   'meetup.noneModerator': 'No meeting point yet: suggest one.',
@@ -997,9 +997,9 @@ const nl: Record<Key, string> = {
   'match.cancel': 'Ik ga toch niet',
   'room.membersOnly': 'De wedstrijdroom, wie er gaan en het verzamelpunt zijn alleen voor supporters van {club}.',
   'room.signin': 'Inloggen',
-  'room.going.zero': 'Nog niemand heeft “Ik ga” gezegd',
-  'room.going.one': '1 supporter gaat',
-  'room.going.many': '{n} supporters gaan',
+  'going.first': 'Wees een van de eersten die “Ik ga” zegt',
+  'going.firstYou': 'Je bent een van de eersten die gaan',
+  'going.see': 'Bekijk de wedstrijd',
   'meetup.title': 'Verzamelpunt',
   'meetup.none': 'Nog geen verzamelpunt. Een moderator van de club zet het erop.',
   'meetup.noneModerator': 'Nog geen verzamelpunt: stel er een voor.',
@@ -1351,9 +1351,9 @@ const bg: Record<Key, string> = {
   'match.cancel': 'Вече не отивам',
   'room.membersOnly': 'Чатът на мача, кой отива и сборът са само за феновете на {club}.',
   'room.signin': 'Вход',
-  'room.going.zero': 'Още никой не е казал „Отивам“',
-  'room.going.one': '1 фен отива',
-  'room.going.many': '{n} фенове отиват',
+  'going.first': 'Бъди сред първите, казали „Отивам“',
+  'going.firstYou': 'Ти си сред първите, които отиват',
+  'going.see': 'Виж мача',
   'meetup.title': 'Сбор',
   'meetup.none': 'Все още няма сбор. Модератор на клуба ще го определи.',
   'meetup.noneModerator': 'Все още няма сбор: предложи място.',
@@ -1705,9 +1705,9 @@ const ar: Record<Key, string> = {
   'match.cancel': 'لن أذهب',
   'room.membersOnly': 'دردشة المباراة، ومن سيذهب، ومكان التجمّع خاصة بجماهير {club}.',
   'room.signin': 'تسجيل الدخول',
-  'room.going.zero': 'لم يقل أحد «سأذهب» بعد',
-  'room.going.one': 'مشجع واحد ذاهب',
-  'room.going.many': '{n} مشجع ذاهبون',
+  'going.first': 'كن من أوائل من يقولون «سأذهب»',
+  'going.firstYou': 'أنت من أوائل الذاهبين',
+  'going.see': 'عرض المباراة',
   'meetup.title': 'التجمّع',
   'meetup.none': 'لا يوجد تجمّع بعد. سيحدّده مشرف من النادي.',
   'meetup.noneModerator': 'لا يوجد تجمّع بعد: اقترح مكانًا.',
@@ -1798,6 +1798,36 @@ const ar: Record<Key, string> = {
 
 const dictionaries: Record<Locale, Record<Key, string>> = { fr, en, nl, bg, ar };
 
+// Textes qui changent selon le nombre, choisis par Intl.PluralRules : « other » toujours,
+// les autres formes quand la langue en a (l'arabe en a 6 : zero, one, two, few, many, other).
+type PluralForms = Partial<Record<Intl.LDMLPluralRule, string>> & { other: string };
+export type PluralKey = 'going.count';
+
+const plurals: Record<Locale, Record<PluralKey, PluralForms>> = {
+  fr: { 'going.count': { one: '{n} supporter y va', other: '{n} supporters y vont' } },
+  en: { 'going.count': { one: '{n} fan is going', other: '{n} fans are going' } },
+  nl: { 'going.count': { one: '{n} supporter gaat', other: '{n} supporters gaan' } },
+  bg: { 'going.count': { one: '{n} фен отива', other: '{n} фенове отиват' } },
+  // Phrase verbale (le verbe reste au singulier) ; le nom suit la règle du nombre :
+  // 3 à 10 pluriel, 11 à 99 singulier à l'accusatif, 100 et plus singulier au génitif.
+  ar: {
+    'going.count': {
+      zero: 'سيذهب {n} مشجع',
+      one: 'سيذهب مشجع واحد',
+      two: 'سيذهب مشجعان',
+      few: 'سيذهب {n} مشجعين',
+      many: 'سيذهب {n} مشجعًا',
+      other: 'سيذهب {n} مشجع',
+    },
+  },
+};
+
+export function pluralText(locale: Locale, key: PluralKey, n: number): string {
+  const forms = plurals[locale][key];
+  const text = forms[new Intl.PluralRules(locale).select(n)] ?? forms.other;
+  return text.replaceAll('{n}', new Intl.NumberFormat(dateLocale(locale)).format(n));
+}
+
 function detectLocale(): Locale {
   try {
     const lang = navigator.language.toLowerCase();
@@ -1811,6 +1841,8 @@ interface I18nValue {
   locale: Locale;
   setLocale: (locale: Locale) => void;
   t: (key: Key, vars?: Record<string, string | number>) => string;
+  // Texte au bon pluriel pour n (nombre écrit à la façon de la langue).
+  plural: (key: PluralKey, n: number) => string;
   // « il y a 5 min », « hier »… ; au-delà d'une semaine, la date.
   relativeTime: (date: string | Date) => string;
 }
@@ -1854,7 +1886,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [locale],
   );
 
-  const value = useMemo(() => ({ locale, setLocale, t, relativeTime }), [locale, setLocale, t, relativeTime]);
+  const plural = useCallback((key: PluralKey, n: number) => pluralText(locale, key, n), [locale]);
+
+  const value = useMemo(() => ({ locale, setLocale, t, plural, relativeTime }), [locale, setLocale, t, plural, relativeTime]);
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 

@@ -2,12 +2,12 @@
 // Tout est par couple (match, club) et réservé aux membres du club : un rendez-vous
 // lisible par les supporters adverses serait un risque. Seul le nombre de présents est public.
 import { Router, type Request, type Response } from 'express';
-import { and, asc, count, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '../db/client';
 import { attendance, club, guestAttendance, match, matchAlert, meetup, meetupVote, message, stadium, user } from '../db/schema';
 import { currentSession, optionalSession, requireAuth } from '../middleware/requireAuth';
 import { emitToRoom } from '../realtime';
-import { isActiveModerator, isMatchDay, matchForClub, membershipOf, rejectIfMuted } from '../services/matchRoom';
+import { goingCountOf, isActiveModerator, isMatchDay, matchForClub, membershipOf, rejectIfMuted } from '../services/matchRoom';
 import { cleanSource } from '../services/audience';
 import { activeGuest, claimedValues, cleanFirstName, GUEST_TOKEN_HEADER, guestByToken, guestsOf, guestsOpen, guestTokenHash, tooManyGuests } from '../services/guests';
 import { isUuid } from '../utils/ids';
@@ -88,17 +88,7 @@ matchesRouter.get('/:matchId/room', async (req, res) => {
   const viewerId = viewer?.user.id ?? null;
   const membership = viewerId ? await membershipOf(viewerId, p.clubId) : null;
 
-  const [[{ value: accounts }], [{ value: guestCount }]] = await Promise.all([
-    db
-      .select({ value: count() })
-      .from(attendance)
-      .where(and(eq(attendance.matchId, p.matchId), eq(attendance.clubId, p.clubId))),
-    db
-      .select({ value: count() })
-      .from(guestAttendance)
-      .where(and(eq(guestAttendance.matchId, p.matchId), eq(guestAttendance.clubId, p.clubId), activeGuest())),
-  ]);
-  const goingCount = accounts + guestCount;
+  const goingCount = await goingCountOf(p.matchId, p.clubId);
   const tokenHash = viewerId ? null : guestTokenHash(req.headers[GUEST_TOKEN_HEADER]);
   const mine = tokenHash ? await guestByToken(tokenHash, p.matchId, p.clubId) : null;
 

@@ -13,7 +13,8 @@ test('sans compte : J’y vais, retrouvé après rechargement, vu en direct par 
   await page.getByLabel('Ton prénom').fill('Momo');
   await page.getByRole('button', { name: 'J\'y vais' }).click();
   await expect(page.getByText('Momo · Tu y vas ✓')).toBeVisible();
-  await expect(page.getByText('1 supporter y va')).toBeVisible();
+  // Seul à y aller : pas de chiffre, mais « parmi les premiers » (S4).
+  await expect(page.getByText('Tu fais partie des premiers à y aller')).toBeVisible();
   await page.reload();
   await expect(page.getByText('Momo · Tu y vas ✓')).toBeVisible();
   await expect(page.getByText(/Crée ton compte pour voir le point de rendez-vous/)).toBeVisible();
@@ -36,7 +37,7 @@ test('prénom refusé : message clair, rien n’est enregistré', async ({ page,
   await page.getByLabel('Ton prénom').fill('site.com');
   await page.getByRole('button', { name: 'J\'y vais' }).click();
   await expect(page.getByRole('alert')).toHaveText('Écris un prénom de 2 à 30 lettres.');
-  await expect(page.getByText('Personne n’a encore dit « J’y vais »')).toBeVisible();
+  await expect(page.getByText('Sois parmi les premiers à dire « J’y vais »')).toBeVisible();
 });
 
 test('un modérateur retire un invité', async ({ browser, page, request }) => {
@@ -84,7 +85,9 @@ test('invité puis compte, même navigateur : son « J’y vais » le suit sans 
   await sayGoing(page, seed.homeClubId);
   await page.goto(await askLink(page, 'meme@e2e.test'));
   await expect(page.getByRole('button', { name: 'Tu y vas ✓' })).toBeVisible();
-  await expect(page.getByText('1 supporter y va')).toBeVisible();
+  // Compté une seule fois : sous 3, l'app n'affiche pas le chiffre (S4), on le lit dans l'API.
+  await expect(page.getByText('Tu fais partie des premiers à y aller')).toBeVisible();
+  await expect.poll(async () => ((await (await request.get(`/api/clubs/${seed.homeClubId}/next-match`)).json()) as { goingCount: number }).goingCount).toBe(1);
   await expect(page.getByText('Présents (1)')).toBeVisible();
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('ft.guest.')))).toEqual([]);
 });
@@ -100,7 +103,9 @@ test('invité dans Facebook, email ouvert ailleurs : retrouvé, compté une fois
   const page = await safari.newPage();
   await page.goto(link);
   await expect(page.getByRole('button', { name: 'Tu y vas ✓' })).toBeVisible();
-  await expect(page.getByText('1 supporter y va')).toBeVisible();
+  // Compté une seule fois : sous 3, l'app n'affiche pas le chiffre (S4), on le lit dans l'API.
+  await expect(page.getByText('Tu fais partie des premiers à y aller')).toBeVisible();
+  await expect.poll(async () => ((await (await request.get(`/api/clubs/${seed.homeClubId}/next-match`)).json()) as { goingCount: number }).goingCount).toBe(1);
   await expect(page).toHaveURL(/\/$/);
 
   // De retour dans Facebook : il n'est pas compté deux fois.

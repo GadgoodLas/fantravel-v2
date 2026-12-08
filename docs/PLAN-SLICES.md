@@ -108,6 +108,12 @@ Les lignes rattachées restent sans prénom jusqu'à 30 jours après le match, p
 
 Le nombre est déjà public sous la carte du match, mais discret.
 
+**Développée le 5 décembre 2026** (branche `s4-nombre-supporters`).
+`GET /api/clubs/:id/next-match` renvoie `goingCount` (même calcul que le salon : `goingCountOf`), ce qui l'affiche
+sur Mon club (bandeau qui ouvre le match), à la connexion (premier lancement et profil) et sur l'onglet Match
+au-dessus de « J'y vais ». Le seuil de 3 est appliqué par l'app ; S5 le reprendra côté serveur pour l'aperçu.
+Seul à y aller : « Tu fais partie des premiers à y aller ». Vérifié sur un écran de 320 × 568 (e2e `going.spec.ts`).
+
 - Le mettre en valeur au-dessus du bouton « J'y vais », et sur l'onglet Mon club et l'écran de connexion.
 - Moins de 3 : pas de nombre, mais « Sois parmi les premiers ». Aucun chiffre gonflé.
 - Pluriels corrects dans les 5 langues (l'arabe a 6 formes : `Intl.PluralRules`).

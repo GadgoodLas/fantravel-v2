@@ -1,7 +1,7 @@
 // Onboarding en 3 écrans : club → compte (facultatif) → notifications.
 // L'étape est gardée en local : un aller-retour chez Google reprend au bon endroit.
 import { useEffect, useState } from 'react';
-import { api, type ClubDetail, type ClubSummary } from '../api';
+import { api, type ClubDetail, type ClubSummary, type NextMatch } from '../api';
 import { enablePush } from '../lib/push';
 import { countPageView } from '../lib/audience';
 import { useI18n } from '../i18n';
@@ -9,6 +9,7 @@ import { useStoredState } from '../lib/storage';
 import { ClubLogo } from './ClubLogo';
 import { ClubPicker } from './ClubPicker';
 import { LoginOptions } from './LoginOptions';
+import { GoingCount } from './GoingCount';
 
 export type OnboardingStep = 'club' | 'account' | 'notifications' | 'done';
 
@@ -92,9 +93,12 @@ function ClubStep({ onPick }: { onPick: (club: ClubSummary) => void }) {
 function AccountStep({ clubId, onBack, onSkip }: { clubId: string; onBack: () => void; onSkip: () => void }) {
   const { t } = useI18n();
   const [club, setClub] = useState<ClubDetail | null>(null);
+  // Prochain match : undefined tant qu'il charge, null s'il n'y en a pas.
+  const [next, setNext] = useState<NextMatch | null | undefined>(undefined);
 
   useEffect(() => {
     api.club(clubId).then(setClub).catch(() => setClub(null));
+    api.nextMatch(clubId).then(setNext).catch(() => setNext(null));
   }, [clubId]);
 
   return (
@@ -108,6 +112,11 @@ function AccountStep({ clubId, onBack, onSkip }: { clubId: string; onBack: () =>
         </div>
       )}
       <StepTitle title={t('onb.account.title', { club: club?.name ?? '…' })} subtitle={t('onb.account.subtitle')} />
+      {next !== null && (next === undefined || next.goingCount !== undefined) && (
+        <div className="mb-4">
+          <GoingCount count={next?.goingCount} />
+        </div>
+      )}
       <LoginOptions />
       <button type="button" onClick={onSkip} className="mt-auto h-12 pt-6 text-base text-muted">
         {t('common.later')}
