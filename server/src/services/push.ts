@@ -1,7 +1,7 @@
 // Notifications Web Push (standard du navigateur, clés VAPID ; aucun service tiers payant).
 // Les textes partent dans la langue du compte. Un abonnement refusé par le navigateur
 // (désinstallé, permission retirée : HTTP 404/410) est supprimé.
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { eq, inArray } from 'drizzle-orm';
 import { db } from '../db/client';
 import { pushSubscription, user } from '../db/schema';

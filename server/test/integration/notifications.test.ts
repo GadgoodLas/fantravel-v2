@@ -1,6 +1,6 @@
 // Notifications, sur une vraie base, avec un faux service d'envoi (rien ne part vraiment).
 import { eq } from 'drizzle-orm';
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../../src/db/client';
 import { match, meetup, meetupVote, pushSubscription, user } from '../../src/db/schema';
@@ -10,7 +10,7 @@ import { resetChatThrottle } from '../../src/services/push';
 import { asUser, createUser, join, rivalry } from './fixtures';
 
 vi.mock('web-push', () => ({
-  default: { sendNotification: vi.fn(async () => ({ statusCode: 201 })) },
+  sendNotification: vi.fn(async () => ({ statusCode: 201 })),
 }));
 
 const send = vi.mocked(webpush.sendNotification);
