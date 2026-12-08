@@ -1,8 +1,9 @@
 // Règles d'accès communes au salon d'un match (API REST et temps réel).
-import { and, eq, or } from 'drizzle-orm';
+import { and, count, eq, or } from 'drizzle-orm';
 import { db } from '../db/client';
-import { clubMember, match } from '../db/schema';
+import { attendance, clubMember, guestAttendance, match } from '../db/schema';
 import { isAdminUser } from './admin';
+import { activeGuest } from './guests';
 
 // Le match, s'il oppose bien ce club (à domicile ou à l'extérieur).
 export async function matchForClub(matchId: string, clubId: string) {
@@ -12,6 +13,22 @@ export async function matchForClub(matchId: string, clubId: string) {
     .where(and(eq(match.id, matchId), or(eq(match.homeClubId, clubId), eq(match.awayClubId, clubId))))
     .limit(1);
   return row ?? null;
+}
+
+// Nombre public de supporters qui y vont : comptes et invités (ni retirés, ni déjà rattachés à un compte), pour ce club.
+// Le chiffre exact : c'est l'app qui le masque sous un seuil, jamais de chiffre gonflé.
+export async function goingCountOf(matchId: string, clubId: string): Promise<number> {
+  const [[{ value: accounts }], [{ value: guests }]] = await Promise.all([
+    db
+      .select({ value: count() })
+      .from(attendance)
+      .where(and(eq(attendance.matchId, matchId), eq(attendance.clubId, clubId))),
+    db
+      .select({ value: count() })
+      .from(guestAttendance)
+      .where(and(eq(guestAttendance.matchId, matchId), eq(guestAttendance.clubId, clubId), activeGuest())),
+  ]);
+  return accounts + guests;
 }
 
 export interface Membership {

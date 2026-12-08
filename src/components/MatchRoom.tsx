@@ -15,6 +15,7 @@ import { MatchDay } from './MatchDay';
 import { ModeratorCall } from './ModeratorCall';
 import { NotifyCard } from './NotifyCard';
 import { GuestGoing } from './GuestGoing';
+import { GoingCount } from './GoingCount';
 
 const MESSAGE_MAX = 300;
 
@@ -26,9 +27,11 @@ interface Props {
   onRequestLogin: () => void;
   callModerator: string | null;
   onBecomeModerator: () => void;
+  // Le nombre a changé (réponse, temps réel) : les autres onglets restent à jour.
+  onGoingCount?: (count: number) => void;
 }
 
-export function MatchRoom({ clubId, clubName, next, refreshKey, onRequestLogin, callModerator, onBecomeModerator }: Props) {
+export function MatchRoom({ clubId, clubName, next, refreshKey, onRequestLogin, callModerator, onBecomeModerator, onGoingCount }: Props) {
   const { t } = useI18n();
   const [room, setRoom] = useState<Room | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,11 +54,14 @@ export function MatchRoom({ clubId, clubName, next, refreshKey, onRequestLogin, 
     load();
   }, [load, refreshKey]);
 
+  const roomCount = room?.goingCount;
+  useEffect(() => {
+    if (roomCount !== undefined) onGoingCount?.(roomCount);
+  }, [roomCount, onGoingCount]);
+
   if (next === undefined) return <div className="h-48 animate-pulse rounded-2xl bg-night-2" aria-hidden="true" />;
   if (next === null) return <p className="py-10 text-center text-muted">{t('match.none')}</p>;
 
-  const going = room?.goingCount ?? 0;
-  const goingText = going === 0 ? t('room.going.zero') : going === 1 ? t('room.going.one') : t('room.going.many', { n: going });
 
   // Toujours après « J'y vais » : un nouveau venu dit d'abord qu'il vient.
   const call = callModerator && room && room.meetups.length === 0 ? <ModeratorCall clubName={callModerator} onBecome={onBecomeModerator} /> : null;
@@ -73,7 +79,8 @@ export function MatchRoom({ clubId, clubName, next, refreshKey, onRequestLogin, 
           onChange={(alerts) => setRoom((r) => (r ? { ...r, alerts } : r))}
         />
       )}
-      <p className="-mt-2 text-center text-sm text-muted">{goingText}</p>
+      {/* Juste au-dessus de « J'y vais » (invité ou membre). Avant le chargement du salon : le nombre du prochain match. */}
+      <GoingCount count={room?.goingCount ?? next.goingCount} youAreGoing={Boolean(room && (room.viewer.attendance || room.viewer.guest))} />
       {error && <p className="text-center text-sm text-danger">{error}</p>}
 
       {room && !room.viewer.signedIn && matchId && (

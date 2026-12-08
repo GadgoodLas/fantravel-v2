@@ -1,5 +1,5 @@
 // L'app après l'onboarding : en-tête, 3 onglets, barre du bas.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { getSocket } from '../lib/socket';
 import { countMatchView, countPageView } from '../lib/audience';
 import { clubInviteUrl } from '../lib/deepLink';
@@ -13,6 +13,7 @@ import { ClubLogo } from './ClubLogo';
 import { Feed } from './Feed';
 import { MatchCard } from './MatchCard';
 import { MatchRoom } from './MatchRoom';
+import { GoingCount, goingShown } from './GoingCount';
 import { TripTab } from './TripTab';
 import { useOnline } from '../lib/offline';
 import { ProfileSheet } from './ProfileSheet';
@@ -45,6 +46,7 @@ export function MainTabs({ clubId, adminView, onAdminView, me, claims, signedIn,
     setProfileOpen(true);
   };
   const online = useOnline();
+  const setGoingCount = useCallback((goingCount: number) => setNext((n) => (n && n.goingCount !== goingCount ? { ...n, goingCount } : n)), []);
 
   // Une page vue par onglet affiché (mesure d'audience anonyme).
   useEffect(() => {
@@ -141,6 +143,7 @@ export function MainTabs({ clubId, adminView, onAdminView, me, claims, signedIn,
             onRequestLogin={() => setProfileOpen(true)}
             callModerator={callModerator}
             onBecomeModerator={becomeModerator}
+            onOpenMatch={() => setTab('match')}
           />
         )}
         {tab === 'match' && (
@@ -152,6 +155,7 @@ export function MainTabs({ clubId, adminView, onAdminView, me, claims, signedIn,
             onRequestLogin={() => setProfileOpen(true)}
             callModerator={callModerator}
             onBecomeModerator={becomeModerator}
+            onGoingCount={setGoingCount}
           />
         )}
         {tab === 'trip' && <TripTab clubId={clubId} next={next} />}
@@ -173,6 +177,7 @@ export function MainTabs({ clubId, adminView, onAdminView, me, claims, signedIn,
           me={me}
           signedIn={signedIn}
           club={club}
+          goingCount={next?.goingCount ?? null}
           focus={profileFocus}
           onClose={() => {
             setProfileOpen(false);
@@ -217,9 +222,10 @@ interface ClubTabProps {
   onRequestLogin: () => void;
   callModerator: string | null;
   onBecomeModerator: () => void;
+  onOpenMatch: () => void;
 }
 
-function ClubTab({ club, clubId, next, signedIn, refreshKey, onRequestLogin, callModerator, onBecomeModerator }: ClubTabProps) {
+function ClubTab({ club, clubId, next, signedIn, refreshKey, onRequestLogin, callModerator, onBecomeModerator, onOpenMatch }: ClubTabProps) {
   const { t } = useI18n();
   const members = club?.memberCount ?? 0;
   const membersText =
@@ -232,10 +238,13 @@ function ClubTab({ club, clubId, next, signedIn, refreshKey, onRequestLogin, cal
           <ClubLogo name={club.name} url={club.logoUrl} size={64} />
           <div>
             <h1 className="text-2xl leading-tight font-bold">{club.name}</h1>
-            <p className="mt-1 text-sm text-muted">{membersText}</p>
+            {/* « Sois le premier supporter » contredirait « 23 supporters y vont » (des invités, sans compte). */}
+            {(members > 0 || !goingShown(next?.goingCount ?? 0)) && <p className="mt-1 text-sm text-muted">{membersText}</p>}
           </div>
         </section>
       )}
+      {/* Sous le nom du club, avant tout le reste : visible sans défiler. */}
+      {next?.goingCount !== undefined && <GoingCount count={next.goingCount} onOpen={onOpenMatch} />}
       {club && (
         <ShareButton
           url={clubInviteUrl(club.id)}

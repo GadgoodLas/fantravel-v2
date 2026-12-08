@@ -13,7 +13,7 @@ test('« J’y vais » et messages en direct dans le salon', async ({ browser, r
   await alice.getByRole('button', { name: 'J\'y vais' }).click();
   await expect(alice.getByRole('button', { name: 'Tu y vas ✓' })).toBeVisible();
   // La présence arrive chez l'autre supporter sans recharger.
-  await expect(bruno.getByText('1 supporter y va')).toBeVisible();
+  await expect(bruno.getByText('Présents (1)')).toBeVisible();
 
   await alice.getByPlaceholder('Écris aux supporters…').fill('On se retrouve où avant le match ?');
   await alice.getByRole('button', { name: 'Envoyer' }).click();

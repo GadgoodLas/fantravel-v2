@@ -34,6 +34,8 @@ export interface NextMatch {
   home: ClubRef;
   away: ClubRef;
   stadium: { id: string; name: string; city: string | null } | null;
+  // Supporters du club qui y vont (comptes et invités). Absent d'une réponse gardée hors-ligne avant S4.
+  goingCount?: number;
 }
 
 export interface Me {
