@@ -61,6 +61,13 @@ test('lien de déplacement : aperçu propre au match, puis l’onglet Déplaceme
   const html = await (await request.get(`/m/${seed.matchId}?c=${seed.awayClubId}`)).text();
   expect(html).toContain('Olympique Test – Sporting Exemple');
   expect(html).toContain('og:image');
+  // Personne n'y va encore : pas de chiffre, l'invitation à être parmi les premiers.
+  expect(html).toContain('content="Sois parmi les premiers à dire « J’y vais ».');
+
+  // Lien de campagne : l'aperçu du prochain match du club, dans la langue du public visé.
+  const campaign = await (await request.get(`/c/${seed.awayClubId}?src=ca-e2e&tab=match&hl=en`)).text();
+  expect(campaign).toContain('Olympique Test – Sporting Exemple</title>');
+  expect(campaign).toContain('content="Be one of the first to say “I’m going”.');
 
   await page.goto(`/m/${seed.matchId}?c=${seed.awayClubId}&src=e2e`);
   await expect(page.getByRole('heading', { name: /Match à l’extérieur|Déplacement à/ })).toBeVisible();

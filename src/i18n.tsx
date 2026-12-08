@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, type ReactNode, useEffect } from 'react';
 import { useStoredState } from './lib/storage';
+import { pluralText, type PluralKey } from './lib/going';
 
 export type Locale = 'fr' | 'en' | 'nl' | 'bg' | 'ar';
 
@@ -1798,35 +1799,8 @@ const ar: Record<Key, string> = {
 
 const dictionaries: Record<Locale, Record<Key, string>> = { fr, en, nl, bg, ar };
 
-// Textes qui changent selon le nombre, choisis par Intl.PluralRules : « other » toujours,
-// les autres formes quand la langue en a (l'arabe en a 6 : zero, one, two, few, many, other).
-type PluralForms = Partial<Record<Intl.LDMLPluralRule, string>> & { other: string };
-export type PluralKey = 'going.count';
-
-const plurals: Record<Locale, Record<PluralKey, PluralForms>> = {
-  fr: { 'going.count': { one: '{n} supporter y va', other: '{n} supporters y vont' } },
-  en: { 'going.count': { one: '{n} fan is going', other: '{n} fans are going' } },
-  nl: { 'going.count': { one: '{n} supporter gaat', other: '{n} supporters gaan' } },
-  bg: { 'going.count': { one: '{n} фен отива', other: '{n} фенове отиват' } },
-  // Phrase verbale (le verbe reste au singulier) ; le nom suit la règle du nombre :
-  // 3 à 10 pluriel, 11 à 99 singulier à l'accusatif, 100 et plus singulier au génitif.
-  ar: {
-    'going.count': {
-      zero: 'سيذهب {n} مشجع',
-      one: 'سيذهب مشجع واحد',
-      two: 'سيذهب مشجعان',
-      few: 'سيذهب {n} مشجعين',
-      many: 'سيذهب {n} مشجعًا',
-      other: 'سيذهب {n} مشجع',
-    },
-  },
-};
-
-export function pluralText(locale: Locale, key: PluralKey, n: number): string {
-  const forms = plurals[locale][key];
-  const text = forms[new Intl.PluralRules(locale).select(n)] ?? forms.other;
-  return text.replaceAll('{n}', new Intl.NumberFormat(dateLocale(locale)).format(n));
-}
+// Pluriels (« 23 supporters y vont ») : dans lib/going, partagé avec le serveur.
+export { pluralText, type PluralKey };
 
 function detectLocale(): Locale {
   try {

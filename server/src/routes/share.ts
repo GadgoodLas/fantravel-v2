@@ -1,17 +1,21 @@
 // Liens à partager : /m/:matchId (un déplacement) et /c/:clubId (rejoindre un club).
 // Ils renvoient l'app, avec un titre, une description et une image propres au lien, pour un bel
 // aperçu dans WhatsApp, Facebook, X… L'app lit ensuite le lien et ouvre le bon club / le bon onglet.
+// L'aperçu d'un match annonce « 23 supporters y vont » (même seuil que l'app), dans le texte et pas dans
+// l'image. WhatsApp et Facebook gardent l'aperçu en cache : le nombre affiché peut dater de quelques jours.
 import { campaignClub } from '../campaigns';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Router } from 'express';
 import { alias } from 'drizzle-orm/pg-core';
-import { eq } from 'drizzle-orm';
+import { and, asc, eq, gte, or } from 'drizzle-orm';
 import { db } from '../db/client';
 import { club, match } from '../db/schema';
 import { appURL } from '../auth';
 import { isUuid } from '../utils/ids';
 import { stadiumForMatch } from './matches';
+import { goingCountOf } from '../services/matchRoom';
+import { goingShown, pluralText } from '../../../src/lib/going';
 
 const DEFAULT_TITLE = 'FanTravel';
 
@@ -28,6 +32,7 @@ const TEXTS: Record<MetaLang, {
   awayTitle: (city: string, home: string, away: string) => string;
   awayGate: (gate: string) => string;
   matchTail: string;
+  goingFirst: string;
   dateLocale: string;
   timeZone: string;
 }> = {
@@ -38,6 +43,7 @@ const TEXTS: Record<MetaLang, {
     awayTitle: (city, h, a) => `Déplacement à ${city} : ${h} – ${a}`,
     awayGate: (g) => `Porte visiteurs : ${g}.`,
     matchTail: 'Point de rendez-vous des supporters, infos stade et salon du match sur FanTravel.',
+    goingFirst: 'Sois parmi les premiers à dire « J’y vais ».',
     dateLocale: 'fr-FR',
     timeZone: 'Europe/Paris',
   },
@@ -48,6 +54,7 @@ const TEXTS: Record<MetaLang, {
     awayTitle: (city, h, a) => `Away day in ${city}: ${h} – ${a}`,
     awayGate: (g) => `Away entrance: ${g}.`,
     matchTail: 'Supporters’ meetup point, stadium info and match room on FanTravel.',
+    goingFirst: 'Be one of the first to say “I’m going”.',
     dateLocale: 'en-GB',
     timeZone: 'Europe/London',
   },
@@ -58,6 +65,7 @@ const TEXTS: Record<MetaLang, {
     awayTitle: (city, h, a) => `Uitwedstrijd in ${city}: ${h} – ${a}`,
     awayGate: (g) => `Ingang uitvak: ${g}.`,
     matchTail: 'Verzamelpunt van de supporters, stadioninfo en wedstrijdroom op FanTravel.',
+    goingFirst: 'Wees een van de eersten die “Ik ga” zegt.',
     dateLocale: 'nl-NL',
     timeZone: 'Europe/Amsterdam',
   },
@@ -68,6 +76,7 @@ const TEXTS: Record<MetaLang, {
     awayTitle: (city, h, a) => `Гостуване в ${city}: ${h} – ${a}`,
     awayGate: (g) => `Вход за гостите: ${g}.`,
     matchTail: 'Сбор на феновете, информация за стадиона и чат на мача във FanTravel.',
+    goingFirst: 'Бъди сред първите, казали „Отивам“.',
     dateLocale: 'bg-BG',
     timeZone: 'Europe/Sofia',
   },
@@ -78,6 +87,7 @@ const TEXTS: Record<MetaLang, {
     awayTitle: (city, h, a) => `تنقّل إلى ${city}: ${h} – ${a}`,
     awayGate: (g) => `مدخل جماهير الضيوف: ${g}.`,
     matchTail: 'مكان تجمّع الجماهير ومعلومات الملعب ودردشة المباراة على FanTravel.',
+    goingFirst: 'كن من أوائل من يقولون «سأذهب».',
     dateLocale: 'ar-TN-u-nu-latn',
     timeZone: 'Africa/Tunis',
   },
@@ -123,6 +133,25 @@ export function defaultMeta(path = '/', lang: MetaLang = 'fr'): PageMeta {
   return { title: DEFAULT_TITLE, description: TEXTS[lang].description, url: new URL(path, appURL).toString(), lang };
 }
 
+// Adresse du lien dans l'aperçu (og:url) : Facebook relit cette adresse, elle garde donc la langue.
+function pageUrl(path: string, lang: MetaLang, params: Record<string, string> = {}): string {
+  const url = new URL(path, appURL);
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+  if (lang !== 'fr') url.searchParams.set('hl', lang);
+  return url.toString();
+}
+
+// Un match commencé il y a moins de 3 h compte encore comme le prochain (comme l'onglet Match).
+const STILL_NEXT_MS = 3 * 60 * 60 * 1000;
+
+// « 23 supporters y vont. » pour ce club, ou l'invitation à être parmi les premiers sous le seuil.
+// Rien une fois le match passé, ni sans club (les supporters des deux camps ne s'additionnent pas).
+async function goingLine(matchId: string, clubId: string | null, kickoffAt: Date, lang: MetaLang): Promise<string | null> {
+  if (!clubId || kickoffAt.getTime() < Date.now() - STILL_NEXT_MS) return null;
+  const n = await goingCountOf(matchId, clubId);
+  return goingShown(n) ? `${pluralText(lang, 'going.count', n)}.` : TEXTS[lang].goingFirst;
+}
+
 const homeClub = alias(club, 'home_club');
 const awayClub = alias(club, 'away_club');
 
@@ -140,16 +169,17 @@ export async function matchMeta(matchId: string, clubId: string | null, lang: Me
   const info = await stadiumForMatch(m.id);
   const s = info?.stadium ?? null;
   const date = m.kickoffAt.toLocaleString(tx.dateLocale, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: tx.timeZone });
+  const ofMatch = clubId === m.homeId || clubId === m.awayId ? clubId : null;
   const forAway = clubId === m.awayId;
   const title = forAway && s?.city ? tx.awayTitle(s.city, m.home, m.away) : `${m.home} – ${m.away}`;
   const details = [
+    await goingLine(m.id, ofMatch, m.kickoffAt, lang),
     `${date}${s ? ` · ${s.name}${s.city ? `, ${s.city}` : ''}` : ''}.`,
     s?.awayGate ? tx.awayGate(s.awayGate) : null,
     tx.matchTail,
   ].filter(Boolean);
-  const url = new URL(`/m/${m.id}`, appURL);
-  if (clubId && (clubId === m.homeId || clubId === m.awayId)) url.searchParams.set('c', clubId);
-  return { title, description: details.join(' '), url: url.toString(), lang };
+  const url = pageUrl(`/m/${m.id}`, lang, ofMatch ? { c: ofMatch } : {});
+  return { title, description: details.join(' '), url, lang };
 }
 
 export async function clubMeta(clubId: string, lang: MetaLang = 'fr'): Promise<PageMeta | null> {
@@ -159,9 +189,25 @@ export async function clubMeta(clubId: string, lang: MetaLang = 'fr'): Promise<P
   return {
     title: TEXTS[lang].clubTitle(c.name),
     description: TEXTS[lang].clubDescription(c.name),
-    url: new URL(`/c/${c.id}`, appURL).toString(),
+    url: pageUrl(`/c/${c.id}`, lang),
     lang,
   };
+}
+
+// Lien de campagne (/c/…?tab=match) : l'aperçu du prochain match du club plutôt que le texte du club.
+// Sans match à venir : l'aperçu du club.
+export async function clubNextMatchMeta(clubId: string, lang: MetaLang = 'fr'): Promise<PageMeta | null> {
+  if (!isUuid(clubId)) return null;
+  const [next] = await db
+    .select({ id: match.id })
+    .from(match)
+    .where(and(or(eq(match.homeClubId, clubId), eq(match.awayClubId, clubId)), gte(match.kickoffAt, new Date(Date.now() - STILL_NEXT_MS))))
+    .orderBy(asc(match.kickoffAt))
+    .limit(1);
+  const meta = next ? await matchMeta(next.id, clubId, lang) : null;
+  if (!meta) return clubMeta(clubId, lang);
+  // L'adresse reste celle du lien de campagne : c'est elle que Facebook relit.
+  return { ...meta, url: pageUrl(`/c/${clubId}`, lang, { tab: 'match' }) };
 }
 
 // Pages servies par l'app compilée (montées seulement quand le serveur sert dist/).
@@ -189,7 +235,8 @@ export function shareRouter(dist: string): Router {
   router.get('/c/:clubId', async (req, res, next) => {
     try {
       const lang = metaLang(req.query.hl);
-      send(res, (await clubMeta(req.params.clubId, lang)) ?? defaultMeta('/', lang));
+      const meta = req.query.tab === 'match' ? await clubNextMatchMeta(req.params.clubId, lang) : await clubMeta(req.params.clubId, lang);
+      send(res, meta ?? defaultMeta('/', lang));
     } catch (err) {
       next(err);
     }
