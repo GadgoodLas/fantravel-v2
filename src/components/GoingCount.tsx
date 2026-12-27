@@ -2,8 +2,9 @@
 // Sous le seuil, pas de chiffre (un petit nombre décourage) : on invite à être parmi les premiers.
 // Le nombre affiché est toujours le vrai, jamais arrondi ni gonflé.
 import { useI18n } from '../i18n';
+import { goingShown } from '../lib/going';
 
-export const GOING_THRESHOLD = 3;
+export { GOING_THRESHOLD, goingShown } from '../lib/going';
 
 interface Props {
   // undefined : pas encore chargé (ou ancienne réponse gardée hors-ligne).
@@ -12,10 +13,6 @@ interface Props {
   youAreGoing?: boolean;
   // Rend le bandeau cliquable (ouvre l'onglet Match).
   onOpen?: () => void;
-}
-
-export function goingShown(count: number): boolean {
-  return count >= GOING_THRESHOLD;
 }
 
 export function GoingCount({ count, youAreGoing = false, onOpen }: Props) {

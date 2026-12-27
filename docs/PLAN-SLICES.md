@@ -123,6 +123,12 @@ Seul à y aller : « Tu fais partie des premiers à y aller ». Vérifié sur un
 
 ## S5 — Le nombre dans l'aperçu du lien (F2)
 
+**Développée le 8 décembre 2026.** Seuil et pluriels partagés par l'app et le serveur (`src/lib/going.ts`).
+Le nombre ouvre la description (les aperçus la coupent) ; sous 3, « Sois parmi les premiers à dire « J'y vais » ».
+Pas de nombre sans club (les deux camps ne s'additionnent pas) ni une fois le match passé.
+`og:url` garde désormais la langue (`hl`) : Facebook relit cette adresse et repassait l'aperçu en français.
+Reste à faire après la mise en ligne : vérifier sur WhatsApp et dans le débogueur de partage de Facebook.
+
 - `share.ts` : ajouter le nombre à la description de `/m/…` (même seuil que S4), par club, en 5 langues.
 - `/c/…?tab=match` (liens de campagne) : aperçu du prochain match au lieu du texte générique du club.
 - Le nombre va dans le texte, pas dans l'image. WhatsApp et Facebook gardent l'aperçu en cache : il peut dater.
