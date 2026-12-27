@@ -100,3 +100,10 @@ public/manifest.webmanifest   app installable sur le téléphone
 - Photos : réduites sur le téléphone (1600 px, WebP/JPEG, sans EXIF), vérifiées par le serveur, stockées dans Supabase.
 - Connexion : Google ou lien magique par email ; jamais de mot de passe ni de connexion simulée.
 - Source foot : Highlightly (API-Football écartée : son plan gratuit s'arrête à la saison 2024).
+
+## Licence
+
+Code publié sous la licence [PolyForm Noncommercial 1.0.0](LICENSE.md) : lecture, étude et réutilisation
+autorisées à des fins **non commerciales** uniquement. Pour un autre usage : contact@fantravel.app.
+Le nom FanTravel et son logo ne sont pas couverts par cette licence.
+Pour contribuer : [CONTRIBUTING.md](CONTRIBUTING.md).
