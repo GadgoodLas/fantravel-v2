@@ -28,6 +28,8 @@ const TABLES = [
   'meetup',
   'attendance',
   'guest_attendance',
+  'match_follow',
+  'match_trip',
   'post_comment',
   'post_reaction',
   'post',

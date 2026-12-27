@@ -10,6 +10,7 @@ import {
   boolean,
   timestamp,
   doublePrecision,
+  date,
   uuid,
   primaryKey,
   index,
@@ -37,6 +38,7 @@ export const moderationActionEnum = pgEnum('moderation_action', [
   'alert_posted',
   'alert_removed',
   'guest_removed',
+  'trip_updated',
 ]);
 export const reportResolutionEnum = pgEnum('report_resolution', ['removed', 'dismissed']);
 export const attendanceStatusEnum = pgEnum('attendance_status', ['going', 'at_stadium']);
@@ -309,6 +311,39 @@ export const matchAlert = pgTable('match_alert', {
   body: text('body').notNull(),
   createdAt: createdAt(),
 });
+
+// Fiche du déplacement : les infos propres à CE match pour les supporters visiteurs (la fiche du stade, elle,
+// resservira au match suivant). Une par match, tenue par les modérateurs du club visiteur, toujours avec sa source.
+export const awayStatusEnum = pgEnum('away_status', ['unknown', 'allowed', 'restricted', 'banned']);
+
+export const matchTrip = pgTable('match_trip', {
+  matchId: uuid('match_id').primaryKey().references(() => match.id, { onDelete: 'cascade' }),
+  awayStatus: awayStatusEnum('away_status').notNull().default('unknown'),
+  ticketCount: integer('ticket_count'),
+  // Vente, retrait ou échange des billets.
+  ticketInfo: text('ticket_info'),
+  entrance: text('entrance'),
+  gatesOpenMinutes: integer('gates_open_minutes'),
+  transport: text('transport'),
+  notes: text('notes'),
+  // Page officielle (club, UEFA, préfecture…) d'où viennent les infos.
+  sourceUrl: text('source_url').notNull(),
+  // Jour où les consignes officielles sont attendues, tant qu'elles ne sont pas sorties.
+  expectedOn: date('expected_on', { mode: 'string' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
+}).enableRLS();
+
+// « Préviens-moi » : prévenu quand la fiche du déplacement est publiée ou mise à jour. Effacé 30 jours après le match.
+export const matchFollow = pgTable(
+  'match_follow',
+  {
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    matchId: uuid('match_id').notNull().references(() => match.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.matchId] }), index('match_follow_match_idx').on(t.matchId)],
+).enableRLS();
 
 export const meetupVote = pgTable(
   'meetup_vote',

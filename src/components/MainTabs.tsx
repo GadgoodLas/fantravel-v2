@@ -15,6 +15,7 @@ import { MatchCard } from './MatchCard';
 import { MatchRoom } from './MatchRoom';
 import { GoingCount, goingShown } from './GoingCount';
 import { TripTab } from './TripTab';
+import { saveFollowIntent, takeFollowIntent } from '../lib/follow';
 import { useOnline } from '../lib/offline';
 import { ProfileSheet } from './ProfileSheet';
 
@@ -71,6 +72,18 @@ export function MainTabs({ clubId, adminView, onAdminView, me, claims, signedIn,
     api.club(clubId).then(setClub).catch(() => setClub(null));
     api.nextMatch(clubId).then(setNext).catch(() => setNext(null));
   }, [clubId, me?.clubs.length]);
+
+  // « Préviens-moi » touché avant la connexion : enregistré dès que le compte est membre du club.
+  const [follows, setFollows] = useState(0);
+  const awayMatchId = next && next.away.id === clubId ? next.id : null;
+  const memberHere = Boolean(me?.clubs.some((c) => c.id === clubId));
+  useEffect(() => {
+    if (!awayMatchId || !memberHere || !takeFollowIntent(awayMatchId)) return;
+    api
+      .followTrip(awayMatchId, true)
+      .then(() => setFollows((n) => n + 1))
+      .catch(() => saveFollowIntent(awayMatchId)); // réessayé à la prochaine ouverture
+  }, [awayMatchId, memberHere]);
 
   // Pendant un match : score et période à jour. En direct via le salon quand il est ouvert,
   // et par une vérification légère chaque minute (lecture en base, sans coût d'API).
@@ -133,6 +146,11 @@ export function MainTabs({ clubId, adminView, onAdminView, me, claims, signedIn,
       )}
 
       <main className="flex-1 px-4 py-5 pb-28">
+        {tab !== 'trip' && next?.awayStatus === 'banned' && next.away.id === clubId && (
+          <p role="status" className="mb-4 rounded-2xl border border-danger bg-danger/15 p-4 text-center font-semibold text-danger">
+            ⛔ {t('away.status.banned')}
+          </p>
+        )}
         {tab === 'club' && (
           <ClubTab
             club={club}
@@ -158,7 +176,15 @@ export function MainTabs({ clubId, adminView, onAdminView, me, claims, signedIn,
             onGoingCount={setGoingCount}
           />
         )}
-        {tab === 'trip' && <TripTab clubId={clubId} next={next} />}
+        {tab === 'trip' && (
+          <TripTab
+            clubId={clubId}
+            next={next}
+            signedIn={signedIn}
+            refreshKey={`${me?.id ?? 'anon'}:${me?.clubs.map((c) => `${c.id}:${c.role}`).join(',') ?? ''}:${follows}`}
+            onRequestLogin={() => setProfileOpen(true)}
+          />
+        )}
       </main>
 
       <nav

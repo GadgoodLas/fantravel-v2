@@ -69,7 +69,7 @@ export function MatchRoom({ clubId, clubName, next, refreshKey, onRequestLogin, 
   return (
     <div className="flex flex-col gap-5">
       <MatchCard match={next} />
-      <MatchDay match={next} meetups={room?.meetups ?? []} />
+      <MatchDay away={next.away.id === clubId} match={next} meetups={room?.meetups ?? []} />
       {room && matchId && (room.alerts.length > 0 || room.viewer.isModerator) && (
         <Alerts
           alerts={room.alerts}

@@ -11,7 +11,7 @@
 <main>
 <div class="top"><a href="/">← FanTravel</a><a class="lang" href="#en">English</a></div>
 <h1>Politique de confidentialité</h1>
-<p class="muted">Dernière mise à jour : 2 décembre 2026 · Version bêta</p>
+<p class="muted">Dernière mise à jour : 27 décembre 2026 · Version bêta</p>
 
 <h2>Qui est responsable de tes données ?</h2>
 <p>FanTravel est édité par <strong>Mohamed Lasram</strong>, 80 boulevard Barry, 13013 Marseille, France. Pour toute question sur tes données : <a href="mailto:contact@fantravel.app">contact@fantravel.app</a>.</p>
@@ -28,6 +28,7 @@
 <tr><td>Photo de ta carte d'abonné et nom écrit dessus (si tu demandes à devenir modérateur)</td><td>Vérifier que tu es bien supporter abonné du club</td><td>Consentement (demande volontaire)</td></tr>
 <tr><td>Actions de modération (rendez-vous fixés, contenus retirés, mises en lecture seule…)</td><td>Contrôler le bon usage du rôle de modérateur</td><td>Intérêt légitime</td></tr>
 <tr><td>Abonnement aux notifications de ton appareil</td><td>T'envoyer rendez-vous, rappels et messages du salon</td><td>Consentement (tu peux les couper à tout moment)</td></tr>
+<tr><td>« Préviens-moi » d'un déplacement : match suivi</td><td>T'avertir quand les infos du déplacement changent, par notification ou, sans appareil abonné, par email</td><td>Consentement (tu peux arrêter à tout moment dans l'onglet Déplacement)</td></tr>
 <tr><td>Avis envoyés avec « Donner mon avis » (message, page de l'app, type d'appareil)</td><td>Corriger les bugs et améliorer l'app</td><td>Intérêt légitime</td></tr>
 <tr><td>Journaux techniques (adresse IP, date, page demandée)</td><td>Sécurité, lutte contre les abus, résolution de pannes</td><td>Intérêt légitime</td></tr>
 </table>
@@ -53,6 +54,7 @@
 <li>Le journal des actions de modération et les avis envoyés sont gardés 12 mois.</li>
 <li>Les signalements traités sont effacés au bout de 12 mois.</li>
 <li>Le prénom donné sans compte est effacé dès que tu touches « Je n'y vais plus », et au plus tard 30 jours après le match. Si tu crées un compte membre du club de ce match, ta présence passe sur ce compte et le prénom est effacé tout de suite ; il ne reste, jusqu'à 30 jours après le match, qu'une trace sans nom (match, club, source, code brouillé) qui évite de te compter deux fois. S'il est retiré par un modérateur, il est masqué tout de suite et effacé au même délai.</li>
+<li>« Préviens-moi » d'un déplacement : effacé dès que tu l'arrêtes, et au plus tard 30 jours après le match.</li>
 <li>Les sessions de connexion expirent au bout de 30 jours.</li>
 </ul>
 
@@ -62,13 +64,13 @@
 <tr><td>Render</td><td>Hébergement de l'application</td><td>Union européenne (Francfort)</td></tr>
 <tr><td>Supabase</td><td>Base de données et stockage des photos</td><td>Union européenne (Irlande)</td></tr>
 <tr><td>Google</td><td>Connexion avec un compte Google (si tu la choisis)</td><td>Monde (clauses contractuelles types)</td></tr>
-<tr><td>Resend</td><td>Envoi de l'email de connexion</td><td>États-Unis (clauses contractuelles types)</td></tr>
+<tr><td>Resend</td><td>Envoi de l'email de connexion et des alertes « Préviens-moi »</td><td>États-Unis (clauses contractuelles types)</td></tr>
 <tr><td>Services de notification de ton navigateur (Google, Mozilla, Apple)</td><td>Acheminement des notifications vers ton appareil</td><td>Selon ton navigateur</td></tr>
 </table>
 <p>Le calendrier et les scores viennent de Highlightly ; aucune donnée personnelle ne lui est transmise.</p>
 
 <h2>Sur ton appareil</h2>
-<p>FanTravel utilise un seul cookie, indispensable à la connexion. L'app garde aussi sur ton appareil tes préférences (club, langue), tes brouillons et une copie des infos du match pour le hors-ligne. Si tu dis « J'y vais » sans compte, elle y garde un code aléatoire propre au match, qui sert seulement à retrouver ou annuler ta présence, ou à la passer sur ton compte. Dans ce dernier cas, le lien de connexion porte un code à usage unique, valable 30 minutes. Elle y garde aussi la source du premier lien suivi (par exemple « ca-fb »), transmise si tu crées un compte ou dis « J'y vais ». Tes brouillons et la copie hors-ligne sont effacés à la déconnexion.</p>
+<p>FanTravel utilise un seul cookie, indispensable à la connexion. L'app garde aussi sur ton appareil tes préférences (club, langue), tes brouillons et une copie des infos du match pour le hors-ligne. Si tu dis « J'y vais » sans compte, elle y garde un code aléatoire propre au match, qui sert seulement à retrouver ou annuler ta présence, ou à la passer sur ton compte. Dans ce dernier cas, le lien de connexion porte un code à usage unique, valable 30 minutes. Elle y garde aussi la source du premier lien suivi (par exemple « ca-fb »), transmise si tu crées un compte ou dis « J'y vais ». Si tu touches « Préviens-moi » avant de te connecter, elle retient le match concerné jusqu'à ta connexion. Tes brouillons et la copie hors-ligne sont effacés à la déconnexion.</p>
 
 <h2>Tes droits</h2>
 <p>Tu peux à tout moment, depuis <strong>Profil → Mes données</strong> :</p>
@@ -91,9 +93,9 @@
 <p class="muted">The French version above is the reference.</p>
 <ul>
 <li><strong>Controller:</strong> Mohamed Lasram, contact <a href="mailto:contact@fantravel.app">contact@fantravel.app</a>.</li>
-<li><strong>Data:</strong> account (name, email, profile photo), your club, what you post, match attendance and meetup votes, the first name you give when you say “I'm going” without an account (with the link source), reports and moderation decisions, your season-ticket photo and the name on it if you apply to be a moderator, moderation actions (kept 12 months), your device's notification subscription, technical logs.</li>
+<li><strong>Data:</strong> account (name, email, profile photo), your club, what you post, match attendance and meetup votes, the first name you give when you say “I'm going” without an account (with the link source), reports and moderation decisions, your season-ticket photo and the name on it if you apply to be a moderator, moderation actions (kept 12 months), your device's notification subscription, the away trips you asked to be notified about (by notification, or by email if no device is subscribed), technical logs.</li>
 <li><strong>Visibility:</strong> club feeds are public; match rooms, attendees and meetups are members-only; season-ticket photos are seen only by the FanTravel team and your club's verified moderators (three of them can approve a request).</li>
-<li><strong>Retention:</strong> as long as your account exists; deleted content is hidden at once and erased after 90 days (photos at once); season-ticket photos are erased as soon as a decision is made; resolved reports after 12 months; first names given without an account when you cancel or move your attendance to an account of that club, or 30 days after the match.</li>
+<li><strong>Retention:</strong> as long as your account exists; deleted content is hidden at once and erased after 90 days (photos at once); season-ticket photos are erased as soon as a decision is made; resolved reports after 12 months; first names given without an account when you cancel or move your attendance to an account of that club, or 30 days after the match; away-trip alerts when you stop them, or 30 days after the match.</li>
 <li><strong>Processors:</strong> Render (EU), Supabase (EU), Google sign-in, Resend (US, standard contractual clauses), your browser's push service.</li>
 <li><strong>No ads, no tracking, no data sales.</strong> One essential sign-in cookie only. Visitors are counted anonymously, without cookies: a daily-salted fingerprint erased the next day, only daily totals are kept (visitors, page views and, per tracked link, visits and visits where the match was shown); Global Privacy Control / Do Not Track are respected.</li>
 <li><strong>Your rights:</strong> download or delete everything from Profile → My data; other requests by email; you may complain to your data protection authority.</li>

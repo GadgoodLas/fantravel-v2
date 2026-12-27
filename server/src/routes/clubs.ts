@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { and, asc, count, eq, gt, gte, ilike, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db } from '../db/client';
-import { club, clubMember, competition, match, stadium } from '../db/schema';
+import { club, clubMember, competition, match, matchTrip, stadium } from '../db/schema';
 import { goingCountOf } from '../services/matchRoom';
 import { isUuid } from '../utils/ids';
 
@@ -83,12 +83,15 @@ clubsRouter.get('/:id/next-match', async (req, res) => {
       home: { id: home.id, name: home.name, logoUrl: home.logoUrl },
       away: { id: away.id, name: away.name, logoUrl: away.logoUrl },
       stadium: { id: stadium.id, name: stadium.name, city: stadium.city },
+      // Déplacement autorisé, limité ou interdit aux visiteurs (null : pas encore de fiche).
+      awayStatus: matchTrip.awayStatus,
     })
     .from(match)
     .innerJoin(competition, eq(match.competitionId, competition.id))
     .innerJoin(home, eq(match.homeClubId, home.id))
     .innerJoin(away, eq(match.awayClubId, away.id))
     .leftJoin(stadium, eq(match.stadiumId, stadium.id))
+    .leftJoin(matchTrip, eq(matchTrip.matchId, match.id))
     .where(
       and(
         or(eq(match.homeClubId, clubId), eq(match.awayClubId, clubId)),

@@ -117,3 +117,59 @@ export function magicLinkEmail(url: string, locale: EmailLocale = linkLocale(url
 </html>`,
   };
 }
+
+// ---------- « Préviens-moi » : la fiche d'un déplacement a changé ----------
+
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+const TRIP_TEXTS: Record<EmailLocale, { subject: (match: string) => string; intro: string; button: string; why: string }> = {
+  fr: {
+    subject: (m) => `Infos du déplacement : ${m}`,
+    intro: 'La fiche de ton déplacement vient d’être mise à jour.',
+    button: 'Voir la fiche',
+    why: 'Tu reçois cet email car tu as touché « Préviens-moi » pour ce match. Pour arrêter : onglet Déplacement, « Ne plus me prévenir ».',
+  },
+  en: {
+    subject: (m) => `Away trip info: ${m}`,
+    intro: 'The guide for your away trip has just been updated.',
+    button: 'See the guide',
+    why: 'You are getting this email because you tapped “Notify me” for this match. To stop: Away trip tab, “Stop notifying me”.',
+  },
+  nl: {
+    subject: (m) => `Info over de uitwedstrijd: ${m}`,
+    intro: 'De info over je uitwedstrijd is zojuist bijgewerkt.',
+    button: 'Bekijk de info',
+    why: 'Je krijgt deze e-mail omdat je voor deze wedstrijd op “Houd me op de hoogte” hebt getikt. Stoppen: tabblad Uitwedstrijd, “Geen berichten meer”.',
+  },
+  bg: {
+    subject: (m) => `Информация за гостуването: ${m}`,
+    intro: 'Информацията за твоето гостуване току-що беше обновена.',
+    button: 'Виж информацията',
+    why: 'Получаваш този имейл, защото натисна „Извести ме“ за този мач. За да спреш: раздел „Гостуване“, „Не ме известявай повече“.',
+  },
+  ar: {
+    subject: (m) => `معلومات التنقّل: ${m}`,
+    intro: 'تم للتو تحديث معلومات تنقّلك.',
+    button: 'عرض المعلومات',
+    why: 'وصلتك هذه الرسالة لأنك ضغطت على «أعلمني» لهذه المباراة. للإيقاف: تبويب التنقّل ثم «إيقاف الإشعار».',
+  },
+};
+
+export function tripEmail(match: string, url: string, locale: EmailLocale): Omit<EmailInput, 'to'> {
+  const t = TRIP_TEXTS[locale];
+  return {
+    subject: t.subject(match),
+    text: `${t.intro}\n${match}\n\n${url}\n\n${t.why}`,
+    html: `<!doctype html>
+<html lang="${locale}" dir="${locale === 'ar' ? 'rtl' : 'ltr'}">
+  <body style="margin:0;padding:24px;background:#f4f6f4;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#0b1d14">
+    <div style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:14px;padding:24px">
+      <h1 style="margin:0 0 12px;font-size:20px">${escapeHtml(match)}</h1>
+      <p style="margin:0 0 20px;font-size:15px;line-height:1.5">${t.intro}</p>
+      <p style="margin:0 0 24px"><a href="${escapeHtml(url)}" style="display:inline-block;background:#1a7f4b;color:#ffffff;text-decoration:none;font-weight:600;padding:14px 22px;border-radius:24px">${t.button}</a></p>
+      <p style="margin:0;font-size:13px;color:#5c6b61">${t.why}</p>
+    </div>
+  </body>
+</html>`,
+  };
+}

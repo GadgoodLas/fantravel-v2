@@ -1,6 +1,7 @@
 import { createAuthClient } from 'better-auth/react';
 import { api } from './api';
 import { claimCode, guestTokens } from './lib/guest';
+import { followIntent } from './lib/follow';
 import { magicLinkClient } from 'better-auth/client/plugins';
 
 // Même origine que l'app : Vite redirige /api vers le serveur (voir vite.config.ts).
@@ -32,7 +33,10 @@ function returnURL(claim?: string): string {
   if (src) params.set('src', src);
   if (claim) params.set('claim', claim);
   if (clubId) {
-    params.set('tab', 'match');
+    // « Préviens-moi » touché sans compte : la demande voyage aussi, et on revient sur le déplacement.
+    const follow = followIntent();
+    if (follow) params.set('follow', follow);
+    params.set('tab', follow ? 'trip' : 'match');
     return `${window.location.origin}/c/${clubId}?${params.toString()}`;
   }
   return `${window.location.origin}/?${params.toString()}`;

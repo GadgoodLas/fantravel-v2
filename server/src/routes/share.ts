@@ -14,6 +14,8 @@ import { club, match } from '../db/schema';
 import { appURL } from '../auth';
 import { isUuid } from '../utils/ids';
 import { stadiumForMatch } from './matches';
+import { tripOf } from '../services/trip';
+import { renderTripPage, sitemapXml, tripPageData } from './tripPage';
 import { goingCountOf } from '../services/matchRoom';
 import { goingShown, pluralText } from '../../../src/lib/going';
 
@@ -33,6 +35,7 @@ const TEXTS: Record<MetaLang, {
   awayGate: (gate: string) => string;
   matchTail: string;
   goingFirst: string;
+  banned: string;
   dateLocale: string;
   timeZone: string;
 }> = {
@@ -44,6 +47,7 @@ const TEXTS: Record<MetaLang, {
     awayGate: (g) => `Porte visiteurs : ${g}.`,
     matchTail: 'Point de rendez-vous des supporters, infos stade et salon du match sur FanTravel.',
     goingFirst: 'Sois parmi les premiers à dire « J’y vais ».',
+    banned: 'Déplacement interdit aux supporters visiteurs.',
     dateLocale: 'fr-FR',
     timeZone: 'Europe/Paris',
   },
@@ -55,6 +59,7 @@ const TEXTS: Record<MetaLang, {
     awayGate: (g) => `Away entrance: ${g}.`,
     matchTail: 'Supporters’ meetup point, stadium info and match room on FanTravel.',
     goingFirst: 'Be one of the first to say “I’m going”.',
+    banned: 'Away fans are banned from this match.',
     dateLocale: 'en-GB',
     timeZone: 'Europe/London',
   },
@@ -66,6 +71,7 @@ const TEXTS: Record<MetaLang, {
     awayGate: (g) => `Ingang uitvak: ${g}.`,
     matchTail: 'Verzamelpunt van de supporters, stadioninfo en wedstrijdroom op FanTravel.',
     goingFirst: 'Wees een van de eersten die “Ik ga” zegt.',
+    banned: 'Uitsupporters zijn niet toegestaan bij deze wedstrijd.',
     dateLocale: 'nl-NL',
     timeZone: 'Europe/Amsterdam',
   },
@@ -77,6 +83,7 @@ const TEXTS: Record<MetaLang, {
     awayGate: (g) => `Вход за гостите: ${g}.`,
     matchTail: 'Сбор на феновете, информация за стадиона и чат на мача във FanTravel.',
     goingFirst: 'Бъди сред първите, казали „Отивам“.',
+    banned: 'Гостуващи фенове не се допускат на този мач.',
     dateLocale: 'bg-BG',
     timeZone: 'Europe/Sofia',
   },
@@ -88,12 +95,13 @@ const TEXTS: Record<MetaLang, {
     awayGate: (g) => `مدخل جماهير الضيوف: ${g}.`,
     matchTail: 'مكان تجمّع الجماهير ومعلومات الملعب ودردشة المباراة على FanTravel.',
     goingFirst: 'كن من أوائل من يقولون «سأذهب».',
+    banned: 'حضور جماهير الضيوف ممنوع في هذه المباراة.',
     dateLocale: 'ar-TN-u-nu-latn',
     timeZone: 'Africa/Tunis',
   },
 };
 
-const escapeAttr = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+export const escapeAttr = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 let shellCache: string | null = null;
 function shell(dist: string): string {
@@ -108,7 +116,7 @@ export interface PageMeta {
   lang?: MetaLang;
 }
 
-const OG_LOCALES: Record<MetaLang, string> = { fr: 'fr_FR', en: 'en_GB', nl: 'nl_NL', bg: 'bg_BG', ar: 'ar_AR' };
+export const OG_LOCALES: Record<MetaLang, string> = { fr: 'fr_FR', en: 'en_GB', nl: 'nl_NL', bg: 'bg_BG', ar: 'ar_AR' };
 
 // La page de l'app avec les balises d'aperçu (Open Graph, Twitter) du lien.
 export function renderShell(dist: string, meta: PageMeta): string {
@@ -173,11 +181,16 @@ export async function matchMeta(matchId: string, clubId: string | null, lang: Me
   const date = m.kickoffAt.toLocaleString(tx.dateLocale, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: tx.timeZone });
   const ofMatch = clubId === m.homeId || clubId === m.awayId ? clubId : null;
   const forAway = clubId === m.awayId;
+  const trip = forAway ? await tripOf(m.id) : null;
+  const banned = trip?.awayStatus === 'banned';
+  // L'entrée donnée pour ce match prime sur celle, habituelle, du stade.
+  const gate = trip?.entrance ?? s?.awayGate;
   const title = forAway && s?.city ? tx.awayTitle(s.city, m.home, m.away) : `${m.home} – ${m.away}`;
   const details = [
-    await goingLine(m.id, ofMatch, m.kickoffAt, lang),
+    // Déplacement interdit : on le dit d'abord, sans inviter à venir.
+    banned ? tx.banned : await goingLine(m.id, ofMatch, m.kickoffAt, lang),
     `${date}${s ? ` · ${s.name}${s.city ? `, ${s.city}` : ''}` : ''}.`,
-    s?.awayGate ? tx.awayGate(s.awayGate) : null,
+    gate && !banned ? tx.awayGate(gate) : null,
     tx.matchTail,
   ].filter(Boolean);
   const url = pageUrl(`/m/${m.id}`, lang, ofMatch ? { c: ofMatch } : {});
@@ -224,6 +237,27 @@ export function shareRouter(dist: string): Router {
     const campaign = campaignClub(req.query.src);
     if (!campaign) return next();
     res.redirect(302, `/c/${campaign.clubId}?src=${encodeURIComponent(String(req.query.src))}&tab=match&hl=${campaign.lang}`);
+  });
+  // Page publique d'un déplacement, sans JavaScript : celle que Google lit et propose.
+  router.get('/deplacement/:matchId', async (req, res, next) => {
+    try {
+      const data = await tripPageData(req.params.matchId);
+      if (!data) return next();
+      res.setHeader('Cache-Control', 'no-cache');
+      res.type('html').send(renderTripPage(data, metaLang(req.query.hl)));
+    } catch (err) {
+      next(err);
+    }
+  });
+  router.get('/robots.txt', (_req, res) => {
+    res.type('text/plain').send(`User-agent: *\nDisallow: /api/\n\nSitemap: ${new URL('/sitemap.xml', appURL)}\n`);
+  });
+  router.get('/sitemap.xml', async (_req, res, next) => {
+    try {
+      res.type('application/xml').send(await sitemapXml());
+    } catch (err) {
+      next(err);
+    }
   });
   router.get('/m/:matchId', async (req, res, next) => {
     try {
