@@ -6,6 +6,10 @@ on:
     branches: [main]
   pull_request:
 
+# Jeton GitHub en lecture seule : la CI, même lancée par une PR venue d'un fork, ne peut rien modifier dans le dépôt.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
