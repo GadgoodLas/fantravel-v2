@@ -1,7 +1,15 @@
 node_modules
 dist
 .env
+.env.*
+!.env.example
 *.log
 .DS_Store
 playwright-report/
 test-results/
+.claude-tmp/
+# Copies de la base et clés : jamais dans le dépôt (les sauvegardes sont dans un dépôt privé).
+*.sql.gz
+*.gpg
+*.dump
+*.pem

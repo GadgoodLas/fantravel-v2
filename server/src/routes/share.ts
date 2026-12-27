@@ -116,7 +116,9 @@ export function renderShell(dist: string, meta: PageMeta): string {
     `<meta property="og:image:height" content="630" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
   ].join('\n    ');
-  return shell(dist).replace(/<title>[^<]*<\/title>/, `<title>${escapeAttr(meta.title)}</title>\n    ${tags}`);
+  // Remplacement par une fonction : avec une chaîne, replace() lirait les « $& », « $` »… d'un nom de club
+  // ou d'un stade (modifiable par les modérateurs) et y recopierait des morceaux de la page.
+  return shell(dist).replace(/<title>[^<]*<\/title>/, () => `<title>${escapeAttr(meta.title)}</title>\n    ${tags}`);
 }
 
 export function defaultMeta(path = '/', lang: MetaLang = 'fr'): PageMeta {

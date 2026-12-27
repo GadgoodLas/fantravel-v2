@@ -8,6 +8,10 @@ on:
     - cron: '17 4 * * *' # chaque jour vers 5 h 17 (heure de Paris en hiver)
   workflow_dispatch:
 
+# Lecture seule : l'import écrit dans la base, jamais dans le dépôt.
+permissions:
+  contents: read
+
 concurrency:
   group: import
   cancel-in-progress: false

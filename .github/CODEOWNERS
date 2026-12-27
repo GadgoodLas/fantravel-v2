@@ -1,0 +1,18 @@
+# Relecture du propriétaire demandée sur chaque pull request.
+# Les chemins listés ensuite sont les plus sensibles, à relire ligne à ligne :
+#   .github/                  workflows (une fois fusionnés, ils s'exécutent avec les secrets) et Dependabot
+#   package.json, lockfile    dépendances : du code exécuté en CI et en production
+#   render.yaml               mise en ligne
+#   auth, middleware, hooks   connexion, contrôles d'accès, routes de test (jamais en production)
+#   server/drizzle/           migrations appliquées automatiquement à la base de production
+#   public/sw.js              service worker : il intercepte toutes les pages de l'app
+*                                 @GadgoodLas
+/.github/                         @GadgoodLas
+/package.json                     @GadgoodLas
+/package-lock.json                @GadgoodLas
+/render.yaml                      @GadgoodLas
+/server/src/auth.ts               @GadgoodLas
+/server/src/middleware/           @GadgoodLas
+/server/src/routes/testHooks.ts   @GadgoodLas
+/server/drizzle/                  @GadgoodLas
+/public/sw.js                     @GadgoodLas
