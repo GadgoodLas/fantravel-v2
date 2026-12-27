@@ -136,6 +136,15 @@ Reste à faire après la mise en ligne : vérifier sur WhatsApp et dans le débo
 **Terminé quand** : test sur le HTML et vérification réelle sur WhatsApp et Facebook.
 **Chiffre** : visites venues de `src=partage` et `src=invite`.
 
+## Fiche du déplacement (hors numérotation, après S5)
+
+- `match_trip` : infos de CE match pour les visiteurs (autorisé ou non, billets, entrée, transport), source officielle obligatoire.
+  Modifiable par les modérateurs vérifiés du club visiteur seulement. L'entrée et l'horaire priment sur la fiche du stade.
+- `match_follow` : « Préviens-moi ». Notification, sinon email (50 par jour au plus, pour garder des envois aux liens de connexion).
+- `/deplacement/<match>?hl=` : page publique sans JavaScript pour Google, listée dans `/sitemap.xml` dès qu'une fiche existe.
+
+**Chiffre** : visites de source `google` et `alerte`, comptes créés depuis « Préviens-moi ».
+
 ## S6 — Inviter sur WhatsApp (F3)
 
 - Bouton après « J'y vais » (invité ou connecté) : `https://wa.me/?text=…`, message prêt (match, date, lien).

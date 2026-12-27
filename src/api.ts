@@ -36,6 +36,8 @@ export interface NextMatch {
   stadium: { id: string; name: string; city: string | null } | null;
   // Supporters du club qui y vont (comptes et invités). Absent d'une réponse gardée hors-ligne avant S4.
   goingCount?: number;
+  // Déplacement autorisé ou non pour les visiteurs ; absent ou null sans fiche.
+  awayStatus?: AwayStatus | null;
 }
 
 export interface Me {
@@ -149,6 +151,34 @@ export interface StadiumInput {
   notes: string;
 }
 
+export type AwayStatus = 'unknown' | 'allowed' | 'restricted' | 'banned';
+
+// Infos propres à un match, pour les supporters visiteurs.
+export interface TripInput {
+  awayStatus: AwayStatus;
+  ticketCount: number | null;
+  ticketInfo: string | null;
+  entrance: string | null;
+  gatesOpenMinutes: number | null;
+  transport: string | null;
+  notes: string | null;
+  sourceUrl: string;
+  expectedOn: string | null;
+}
+
+export interface Trip extends TripInput {
+  updatedAt: string;
+}
+
+export interface StadiumSheet {
+  stadium: Stadium | null;
+  canEdit: boolean;
+  // Absents d'une fiche gardée hors-ligne avant cette version, et de la réponse à l'enregistrement du stade.
+  trip?: Trip | null;
+  canEditTrip?: boolean;
+  following?: boolean;
+}
+
 export interface MatchAlert {
   id: string;
   body: string;
@@ -239,7 +269,8 @@ export type ModerationAction =
   | 'meetup_deleted'
   | 'alert_posted'
   | 'alert_removed'
-  | 'guest_removed';
+  | 'guest_removed'
+  | 'trip_updated';
 
 export interface ModeratorSummary {
   user: { id: string; name: string; email: string; image: string | null };
@@ -400,9 +431,12 @@ export const api = {
     request<Meetup[]>(on ? 'PUT' : 'DELETE', `/api/matches/${matchId}/meetups/${meetupId}/vote`, { clubId }),
   sendMessage: (matchId: string, clubId: string, body: string, clientId?: string) =>
     request<ChatMessage>('POST', `/api/matches/${matchId}/messages`, { clubId, body, clientId }),
-  stadium: (matchId: string) => request<{ stadium: Stadium | null; canEdit: boolean }>('GET', `/api/matches/${matchId}/stadium`),
+  stadium: (matchId: string) => request<StadiumSheet>('GET', `/api/matches/${matchId}/stadium`),
   saveStadium: (matchId: string, input: StadiumInput) =>
-    request<{ stadium: Stadium | null; canEdit: boolean }>('PUT', `/api/matches/${matchId}/stadium`, input),
+    request<StadiumSheet>('PUT', `/api/matches/${matchId}/stadium`, input),
+  saveTrip: (matchId: string, input: TripInput, notify: boolean) =>
+    request<{ trip: Trip }>('PUT', `/api/matches/${matchId}/trip`, { ...input, notify }),
+  followTrip: (matchId: string, on: boolean) => requestEmpty(on ? 'PUT' : 'DELETE', `/api/matches/${matchId}/follow`),
 
   deleteComment: (postId: string, commentId: string) =>
     requestEmpty('DELETE', `/api/posts/${postId}/comments/${commentId}`),

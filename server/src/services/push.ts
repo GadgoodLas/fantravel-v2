@@ -42,7 +42,8 @@ export interface Notification {
 }
 
 // Envoie à chaque utilisateur, sur tous ses appareils, le texte de sa langue.
-export async function notifyUsers(userIds: string[], build: (locale: Locale) => Notification): Promise<number> {
+// ttlSeconds : temps pendant lequel un téléphone éteint peut encore recevoir la notification.
+export async function notifyUsers(userIds: string[], build: (locale: Locale) => Notification, ttlSeconds = 60 * 60): Promise<number> {
   const keys = vapid();
   const unique = [...new Set(userIds)];
   if (!keys || unique.length === 0) return 0;
@@ -68,7 +69,7 @@ export async function notifyUsers(userIds: string[], build: (locale: Locale) => 
         await webpush.sendNotification(
           { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
           JSON.stringify(build(locale)),
-          { vapidDetails: keys, TTL: 60 * 60, urgency: 'high' },
+          { vapidDetails: keys, TTL: ttlSeconds, urgency: 'high' },
         );
         sent++;
       } catch (err) {

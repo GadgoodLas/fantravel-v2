@@ -4,7 +4,7 @@
 import { Router, type Request, type Response } from 'express';
 import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '../db/client';
-import { attendance, club, guestAttendance, match, matchAlert, meetup, meetupVote, message, stadium, user } from '../db/schema';
+import { attendance, club, guestAttendance, match, matchAlert, matchFollow, matchTrip, meetup, meetupVote, message, stadium, user } from '../db/schema';
 import { currentSession, optionalSession, requireAuth } from '../middleware/requireAuth';
 import { emitToRoom } from '../realtime';
 import { goingCountOf, isActiveModerator, isMatchDay, matchForClub, membershipOf, rejectIfMuted } from '../services/matchRoom';
@@ -14,6 +14,8 @@ import { isUuid } from '../utils/ids';
 import { cleanBody } from './posts';
 import { inBackground } from '../services/background';
 import { logModeration } from '../services/moderationLog';
+import { followsTrip, parseTrip, tripOf } from '../services/trip';
+import { notifyTripUpdated } from '../services/tripNotifications';
 import { notifyChatMessage, notifyMatchAlert, notifyMeetupCreated, notifyMeetupUpdated } from '../services/matchNotifications';
 
 export const MESSAGE_MAX_LENGTH = 300;
@@ -664,10 +666,15 @@ matchesRouter.get('/:matchId/stadium', async (req, res) => {
     res.status(404).json({ error: 'Match introuvable.' });
     return;
   }
-  const viewer = await optionalSession(req);
+  const viewerId = (await optionalSession(req))?.user.id ?? null;
+  const awayMembership = viewerId ? await membershipOf(viewerId, found.match.awayClubId) : null;
   res.json({
     stadium: found.stadium,
-    canEdit: await canEditStadium(viewer?.user.id ?? null, found.match.homeClubId, found.match.awayClubId),
+    canEdit: await canEditStadium(viewerId, found.match.homeClubId, found.match.awayClubId),
+    // Infos propres à ce match, pour les visiteurs. Dans la même réponse : la copie hors-ligne les garde aussi.
+    trip: await tripOf(found.match.id),
+    canEditTrip: isActiveModerator(awayMembership),
+    following: viewerId ? await followsTrip(viewerId, found.match.id) : false,
   });
 });
 
@@ -738,4 +745,58 @@ matchesRouter.put('/:matchId/stadium', requireAuth, async (req, res) => {
 
   const updated = await stadiumForMatch(found.match.id);
   res.json({ stadium: updated?.stadium ?? null, canEdit: true });
+});
+
+// ---------- Fiche du déplacement (infos de ce match pour les visiteurs) ----------
+
+// PUT /api/matches/:matchId/trip { …fiche, notify } — modérateurs vérifiés du club visiteur seulement :
+// un modérateur adverse ne doit pas pouvoir diriger les visiteurs. La fiche est remplacée en entier.
+matchesRouter.put('/:matchId/trip', requireAuth, async (req, res) => {
+  const { user: me } = currentSession(res);
+  const found = isUuid(req.params.matchId) ? await stadiumForMatch(req.params.matchId) : null;
+  if (!found) {
+    res.status(404).json({ error: 'Match introuvable.' });
+    return;
+  }
+  const { id: matchId, awayClubId } = found.match;
+  if (!isActiveModerator(await membershipOf(me.id, awayClubId))) {
+    res.status(403).json({ error: 'Seuls les modérateurs vérifiés du club visiteur peuvent modifier cette fiche.' });
+    return;
+  }
+  const values = parseTrip(req.body);
+  if (!values) {
+    res.status(400).json({ error: 'Fiche invalide : lien officiel (https) obligatoire, textes trop longs ou nombres hors limites.' });
+    return;
+  }
+  const row = { ...values, updatedAt: new Date(), updatedBy: me.id };
+  await db.insert(matchTrip).values({ matchId, ...row }).onConflictDoUpdate({ target: matchTrip.matchId, set: row });
+  await logModeration({ clubId: awayClubId, actorId: me.id, action: 'trip_updated', targetType: 'match', targetId: matchId, details: `${values.awayStatus} · ${values.sourceUrl}` });
+  if ((req.body as { notify?: unknown }).notify === true) {
+    inBackground('Alerte fiche du déplacement', () => notifyTripUpdated({ matchId, awayClubId, updatedBy: me.id }));
+  }
+  res.json({ trip: await tripOf(matchId) });
+});
+
+// PUT / DELETE /api/matches/:matchId/follow — « Préviens-moi », pour les membres du club visiteur.
+matchesRouter.put('/:matchId/follow', requireAuth, async (req, res) => {
+  const { user: me } = currentSession(res);
+  const found = isUuid(req.params.matchId) ? await stadiumForMatch(req.params.matchId) : null;
+  if (!found) {
+    res.status(404).json({ error: 'Match introuvable.' });
+    return;
+  }
+  if (!(await membershipOf(me.id, found.match.awayClubId))) {
+    res.status(403).json({ error: 'Rejoins le club visiteur pour être prévenu.' });
+    return;
+  }
+  await db.insert(matchFollow).values({ userId: me.id, matchId: found.match.id }).onConflictDoNothing();
+  res.status(204).end();
+});
+
+matchesRouter.delete('/:matchId/follow', requireAuth, async (req, res) => {
+  const { user: me } = currentSession(res);
+  if (isUuid(req.params.matchId)) {
+    await db.delete(matchFollow).where(and(eq(matchFollow.userId, me.id), eq(matchFollow.matchId, req.params.matchId)));
+  }
+  res.status(204).end();
 });

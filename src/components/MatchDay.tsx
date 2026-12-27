@@ -13,7 +13,7 @@ function useNow() {
   return now;
 }
 
-export function MatchDay({ match, meetups }: { match: NextMatch; meetups: Meetup[] }) {
+export function MatchDay({ match, meetups, away }: { match: NextMatch; meetups: Meetup[]; away: boolean }) {
   const { t, locale } = useI18n();
   const now = useNow();
   const [stadium, setStadium] = useState<Stadium | null>(null);
@@ -26,9 +26,12 @@ export function MatchDay({ match, meetups }: { match: NextMatch; meetups: Meetup
     if (!active) return;
     api
       .stadium(match.id)
-      .then((s) => setStadium(s.stadium))
+      // Pour un visiteur, l'entrée et l'horaire de ce match priment sur ceux, habituels, du stade.
+      .then(({ stadium: s, trip }) =>
+        setStadium(s && away && trip ? { ...s, awayGate: trip.entrance ?? s.awayGate, gatesOpenMinutes: trip.gatesOpenMinutes ?? s.gatesOpenMinutes } : s),
+      )
       .catch(() => undefined);
-  }, [match.id, active]);
+  }, [match.id, active, away]);
 
   if (step === null) return null;
   const time = (iso: string) => new Date(iso).toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' });

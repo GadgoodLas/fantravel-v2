@@ -348,6 +348,7 @@ function PendingRequests() {
 
 const ACTION_KEYS = {
   meetup_created: 'admin.action.meetup_created',
+  trip_updated: 'admin.action.trip_updated',
   stadium_updated: 'admin.action.stadium_updated',
   content_removed: 'admin.action.content_removed',
   report_dismissed: 'admin.action.report_dismissed',

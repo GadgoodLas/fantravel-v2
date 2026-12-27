@@ -1,22 +1,27 @@
 // Onglet « Déplacement » : fiche pratique du stade et téléchargement pour le hors-ligne.
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { api, type NextMatch, type Stadium, type StadiumInput } from '../api';
+import { api, type NextMatch, type Stadium, type StadiumInput, type StadiumSheet } from '../api';
 import { useI18n, dateLocale } from '../i18n';
 import { describeError } from '../lib/errors';
 import { keepOffline, offlineSavedAt, offlineSupported } from '../lib/offline';
 import { MatchCard } from './MatchCard';
 import { ShareButton } from './ShareButton';
+import { TripInfo } from './TripInfo';
 import { TripChecklist } from './TripChecklist';
 import { matchShareUrl } from '../lib/deepLink';
 
 interface Props {
   clubId: string;
   next: NextMatch | null | undefined;
+  signedIn: boolean;
+  // Change à la connexion : droits et « Préviens-moi » relus.
+  refreshKey: string;
+  onRequestLogin: () => void;
 }
 
-export function TripTab({ clubId, next }: Props) {
+export function TripTab({ clubId, next, signedIn, refreshKey, onRequestLogin }: Props) {
   const { t } = useI18n();
-  const [sheet, setSheet] = useState<{ stadium: Stadium | null; canEdit: boolean } | null>(null);
+  const [sheet, setSheet] = useState<StadiumSheet | null>(null);
   const [editing, setEditing] = useState(false);
 
   useEffect(() => {
@@ -26,7 +31,7 @@ export function TripTab({ clubId, next }: Props) {
       .stadium(next.id)
       .then(setSheet)
       .catch(() => setSheet({ stadium: null, canEdit: false }));
-  }, [next]);
+  }, [next, refreshKey]);
 
   if (next === undefined) return <div className="h-48 animate-pulse rounded-2xl bg-night-2" aria-hidden="true" />;
   if (next === null) return <p className="py-10 text-center text-muted">{t('match.none')}</p>;
@@ -47,6 +52,17 @@ export function TripTab({ clubId, next }: Props) {
         label={t('share.trip')}
       />
 
+      {!isHome && sheet && (
+        <TripInfo
+          key={`info-${next.id}`}
+          match={next}
+          sheet={sheet}
+          signedIn={signedIn}
+          onRequestLogin={onRequestLogin}
+          onChange={(change) => setSheet((s) => (s ? { ...s, ...change } : s))}
+        />
+      )}
+
       <TripChecklist
         key={next.id}
         matchId={next.id}
@@ -63,13 +79,13 @@ export function TripTab({ clubId, next }: Props) {
           stadium={stadium}
           onCancel={() => setEditing(false)}
           onSaved={(saved) => {
-            setSheet(saved);
+            setSheet((s) => ({ ...s, ...saved }));
             setEditing(false);
           }}
         />
       )}
 
-      {sheet && !editing && stadium && <StadiumCard stadium={stadium} kickoffAt={next.kickoffAt} />}
+      {sheet && !editing && stadium && <StadiumCard stadium={isHome ? stadium : generalStadium(stadium, sheet.trip)} kickoffAt={next.kickoffAt} />}
 
       {sheet && !editing && !stadium && (
         <div className="rounded-2xl border border-dashed border-line p-5 text-center">
@@ -91,7 +107,16 @@ export function TripTab({ clubId, next }: Props) {
 
 // ---------- Fiche ----------
 
-function formatDuration(minutes: number): string {
+// L'entrée et l'horaire donnés pour ce match remplacent ceux, habituels, de la fiche du stade.
+function generalStadium(stadium: Stadium, trip: StadiumSheet['trip']): Stadium {
+  return {
+    ...stadium,
+    awayGate: trip?.entrance ? null : stadium.awayGate,
+    gatesOpenMinutes: trip?.gatesOpenMinutes != null ? null : stadium.gatesOpenMinutes,
+  };
+}
+
+export function formatDuration(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   if (h === 0) return `${m} min`;
@@ -153,7 +178,7 @@ function StadiumCard({ stadium, kickoffAt }: { stadium: Stadium; kickoffAt: stri
   );
 }
 
-function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+export function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
     <div>
       <h3 className="text-xs font-semibold tracking-wide text-muted uppercase">{label}</h3>
@@ -175,7 +200,7 @@ interface FormProps {
   matchId: string;
   stadium: Stadium | null;
   onCancel: () => void;
-  onSaved: (sheet: { stadium: Stadium | null; canEdit: boolean }) => void;
+  onSaved: (sheet: StadiumSheet) => void;
 }
 
 function StadiumForm({ matchId, stadium, onCancel, onSaved }: FormProps) {
@@ -255,7 +280,7 @@ function StadiumForm({ matchId, stadium, onCancel, onSaved }: FormProps) {
   );
 }
 
-function Field({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+export function Field({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-sm font-medium">

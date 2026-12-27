@@ -8,6 +8,7 @@ import {
   feedback,
   match,
   matchAlert,
+  matchFollow,
   moderatorFlag,
   verificationVote,
   meetup,
@@ -45,7 +46,7 @@ export async function exportAccount(userId: string) {
     .from(user)
     .where(eq(user.id, userId));
 
-  const [clubs, posts, comments, reactions, messages, attendances, meetupVotes, meetupsCreated, alertsPosted, moderatorConfirmations, moderatorFlagsGiven, reports, verifications, devices, moderation, feedbacks] = await Promise.all([
+  const [clubs, posts, comments, reactions, messages, attendances, meetupVotes, meetupsCreated, alertsPosted, moderatorConfirmations, moderatorFlagsGiven, reports, verifications, devices, moderation, feedbacks, tripAlerts] = await Promise.all([
     db
       .select({ club: club.name, role: clubMember.role, joinedAt: clubMember.joinedAt, verifiedUntil: clubMember.verifiedUntil, mutedUntil: clubMember.mutedUntil })
       .from(clubMember)
@@ -88,6 +89,7 @@ export async function exportAccount(userId: string) {
       .from(moderationLog)
       .where(eq(moderationLog.actorId, userId)),
     db.select({ message: feedback.message, context: feedback.context, createdAt: feedback.createdAt }).from(feedback).where(eq(feedback.userId, userId)),
+    db.select({ matchId: matchFollow.matchId, createdAt: matchFollow.createdAt }).from(matchFollow).where(eq(matchFollow.userId, userId)),
   ]);
 
   return {
@@ -109,6 +111,7 @@ export async function exportAccount(userId: string) {
     notificationDevices: devices.length,
     moderationActions: moderation,
     feedback: feedbacks,
+    tripAlerts,
   };
 }
 
@@ -142,7 +145,7 @@ export async function deleteAccount(userId: string): Promise<void> {
     await tx.update(report).set({ resolvedBy: null }).where(eq(report.resolvedBy, userId));
     await tx.update(verificationRequest).set({ reviewedBy: null }).where(eq(verificationRequest.reviewedBy, userId));
     // Le reste (sessions, comptes de connexion, adhésions, présences, votes, signalements,
-    // demandes de vérification, abonnements aux notifications) part en cascade.
+    // demandes de vérification, abonnements aux notifications, « Préviens-moi ») part en cascade.
     await tx.delete(user).where(eq(user.id, userId));
     return msgs;
   });
